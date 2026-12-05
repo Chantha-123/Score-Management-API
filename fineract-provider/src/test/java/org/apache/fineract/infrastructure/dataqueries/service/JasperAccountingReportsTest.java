@@ -45,12 +45,16 @@ import org.junit.jupiter.params.provider.ValueSource;
 class JasperAccountingReportsTest {
 
     private static final String TRIAL_BALANCE = "reports/trial-balance.jrxml";
+    private static final String TRIAL_BALANCE_KHR_USD = "reports/trial-balance-khr-usd.jrxml";
+    private static final String BALANCE_SHEET_KHR_USD = "reports/balance-sheet-khr-usd.jrxml";
+    private static final String INCOME_STATEMENT_KHR_USD = "reports/income-statement-khr-usd.jrxml";
     private static final String INCOME_STATEMENT = "reports/income-statement.jrxml";
     private static final String BALANCE_SHEET = "reports/balance-sheet.jrxml";
     private static final String GENERAL_LEDGER = "reports/generalledgerreport.jrxml";
 
     @ParameterizedTest
-    @ValueSource(strings = { TRIAL_BALANCE, INCOME_STATEMENT, BALANCE_SHEET, GENERAL_LEDGER })
+    @ValueSource(strings = { TRIAL_BALANCE, TRIAL_BALANCE_KHR_USD, BALANCE_SHEET_KHR_USD, INCOME_STATEMENT_KHR_USD, INCOME_STATEMENT,
+            BALANCE_SHEET, GENERAL_LEDGER })
     void sqlIsPortableAndBound(final String location) throws Exception {
         final String sql = compile(location).getQuery().getText();
 
@@ -83,6 +87,83 @@ class JasperAccountingReportsTest {
         assertTrue(csv.contains("1,200.50"), "USD debit and credit totals: " + csv);
         assertTrue(csv.contains("4,000,000.00"), "KHR is totalled separately: " + csv);
         assertTrue(csv.contains("សាច់ប្រាក់"), "Khmer account names survive: " + csv);
+    }
+
+    @Test
+    void trialBalanceKhrUsdShowsHeaderSubtotalsCurrencyColumnsAndBaseUsdTotals() throws Exception {
+        final List<Map<String, ?>> rows = new ArrayList<>();
+        // header rows carry the subtotals of their sub-accounts; grand totals add detail rows only
+        rows.add(khrUsdRow("111101", "Cash on Hand and in Vault – KHR", 2, "8000000", "0", "0", "0", "2000", "0", 0));
+        rows.add(khrUsdRow("11110101", "Cash on Hand and in Vault – KHR", 1, "8000000", "0", "0", "0", "2000", "0", 0));
+        rows.add(khrUsdRow("11110102", "Cash on Hand and in Vault – Petty Cash – KHR", 1, "0", "0", "0", "0", "0", "0", 0));
+        rows.add(khrUsdRow("111102", "Cash on Hand and in Vault – USD", 2, "0", "0", "1500.25", "0", "1500.25", "0", 0));
+        rows.add(khrUsdRow("11110201", "Cash on Hand and in Vault – USD", 1, "0", "0", "1500.25", "0", "1500.25", "0", 0));
+        rows.add(khrUsdRow("40020101", "Paid up Capital – KHR", 1, "0", "8000000", "0", "0", "0", "2000", 0));
+        rows.add(khrUsdRow("40020201", "Paid up Capital – USD", 1, "0", "0", "0", "1500.25", "0", "1500.25", 0));
+
+        final String csv = exportPdfAndCsv(
+                fill(TRIAL_BALANCE_KHR_USD, rows, Map.of("officeId", 1L, "endDate", java.sql.Date.valueOf("2026-10-31"))));
+
+        assertTrue(csv.contains("TOTAL"), csv);
+        assertTrue(csv.contains("8,000,000.00"), "KHR debit and credit totals: " + csv);
+        assertTrue(csv.contains("3,500.25"), "BASE - USD totals add converted KHR and USD: " + csv);
+        assertFalse(csv.contains("16,000,000.00"), "header subtotals are not added into the grand total: " + csv);
+        assertTrue(csv.contains("Balanced"), csv);
+        assertTrue(csv.contains("Cash on Hand and in Vault – Petty Cash – KHR"), "zero-balance accounts are listed: " + csv);
+    }
+
+    @Test
+    void trialBalanceKhrUsdReportsKhrBalancesWithoutRate() throws Exception {
+        final List<Map<String, ?>> rows = new ArrayList<>();
+        final Map<String, Object> row = khrUsdRow("11110101", "Cash on Hand and in Vault – KHR", 1, "4000", "0", "0", "0", "0", "0", 1);
+        row.put("khr_rate", null);
+        row.put("khr_rate_date", null);
+        rows.add(row);
+
+        final String csv = exportPdfAndCsv(fill(TRIAL_BALANCE_KHR_USD, rows, Map.of("officeId", 2L)));
+
+        assertTrue(csv.contains("1 account(s) with a KHR balance are left out of BASE - USD"), csv);
+    }
+
+    @Test
+    void balanceSheetKhrUsdTotalsSectionsAndChecksBalance() throws Exception {
+        final List<Map<String, ?>> rows = new ArrayList<>();
+        rows.add(bsRow(1, "111102", "Cash on Hand and in Vault – USD", 2, "1500.00", "0"));
+        rows.add(bsRow(1, "11110201", "Cash on Hand and in Vault – USD", 1, "1500.00", "0"));
+        rows.add(bsRow(1, "11110101", "Cash on Hand and in Vault – KHR", 1, "0", "4000000"));
+        rows.add(bsRow(2, "15110201", "Standard Pawn – Motor Pawn – USD", 1, "500.00", "0"));
+        rows.add(bsRow(5, "32110201", "Accounts Payables to Suppliers – USD", 1, "250.00", "0"));
+        rows.add(bsRow(7, "40020201", "Paid up Capital – USD", 1, "1700.00", "0"));
+        rows.add(bsRow(7, "40020101", "Paid up Capital – KHR", 1, "0", "4000000"));
+        rows.add(bsRow(7, null, "Net income not yet closed to equity", 1, "50.00", "0"));
+
+        final String csv = exportPdfAndCsv(fill(BALANCE_SHEET_KHR_USD, rows, Map.of("endDate", java.sql.Date.valueOf("2026-10-31"))));
+
+        assertTrue(csv.contains("Total Current Assets"), csv);
+        assertTrue(csv.contains("Total Assets"), csv);
+        assertTrue(csv.contains("2,000.00"), "total assets in USD, header row not counted twice: " + csv);
+        assertTrue(csv.contains("Total Liabilities and Owner's Equity"), csv);
+        assertTrue(csv.contains("USD balanced"), csv);
+        assertTrue(csv.contains("KHR balanced"), csv);
+    }
+
+    @Test
+    void incomeStatementKhrUsdShowsMonthAndYearToDateNetIncome() throws Exception {
+        final List<Map<String, ?>> rows = new ArrayList<>();
+        rows.add(isRow(2, "51110201", "Interest Income - Standard Pawn – Motor Pawn – USD", 1, "300.00", "0", "900.00", "0"));
+        rows.add(isRow(3, "52110101", "Fee from – Motor Pawn – KHR", 1, "0", "40000", "0", "120000"));
+        rows.add(isRow(7, "63150201", "Office Rental Expense – USD", 1, "100.00", "0", "400.00", "0"));
+        rows.add(isRow(9, "64110201", "Income Tax Expense-Profit 20% – USD", 1, "40.00", "0", "100.00", "0"));
+
+        final String csv = exportPdfAndCsv(
+                fill(INCOME_STATEMENT_KHR_USD, rows, Map.of("officeId", 1L, "endDate", java.sql.Date.valueOf("2026-10-31"))));
+
+        assertTrue(csv.contains("Total Revenues"), csv);
+        assertTrue(csv.contains("Net Income Before Taxes"), csv);
+        assertTrue(csv.contains("200.00"), "month net income before taxes: " + csv);
+        assertTrue(csv.contains("160.00"), "month net income after tax: " + csv);
+        assertTrue(csv.contains("400.00"), "year to date net income after tax: " + csv);
+        assertTrue(csv.contains("120,000.00"), "KHR stays in its own column: " + csv);
     }
 
     @Test
@@ -153,6 +234,53 @@ class JasperAccountingReportsTest {
         row.put("account_name", name);
         row.put("debit_balance", debit == null ? null : new BigDecimal(debit));
         row.put("credit_balance", credit == null ? null : new BigDecimal(credit));
+        return row;
+    }
+
+    private static Map<String, Object> khrUsdRow(final String glCode, final String name, final int usage, final String khrDr,
+            final String khrCr, final String usdDr, final String usdCr, final String baseDr, final String baseCr, final int missingRate) {
+        final Map<String, Object> row = new HashMap<>();
+        row.put("selected_office_name", "Srei Santhor - Preaek Rumdeng");
+        row.put("khr_rate", new BigDecimal("4000"));
+        row.put("khr_rate_date", java.sql.Date.valueOf("2026-10-31"));
+        row.put("gl_code", glCode);
+        row.put("account_name", name);
+        row.put("account_usage", usage);
+        row.put("khr_dr", new BigDecimal(khrDr));
+        row.put("khr_cr", new BigDecimal(khrCr));
+        row.put("usd_dr", new BigDecimal(usdDr));
+        row.put("usd_cr", new BigDecimal(usdCr));
+        row.put("base_dr", new BigDecimal(baseDr));
+        row.put("base_cr", new BigDecimal(baseCr));
+        row.put("missing_rate_count", new BigDecimal(missingRate));
+        return row;
+    }
+
+    private static Map<String, Object> bsRow(final int section, final String glCode, final String name, final int usage, final String usd,
+            final String khr) {
+        final Map<String, Object> row = new HashMap<>();
+        row.put("selected_office_name", "Srei Santhor - Preaek Rumdeng");
+        row.put("section_order", section);
+        row.put("gl_code", glCode);
+        row.put("account_name", name);
+        row.put("account_usage", usage);
+        row.put("usd_balance", new BigDecimal(usd));
+        row.put("khr_balance", new BigDecimal(khr));
+        return row;
+    }
+
+    private static Map<String, Object> isRow(final int section, final String glCode, final String name, final int usage,
+            final String monthUsd, final String monthKhr, final String ytdUsd, final String ytdKhr) {
+        final Map<String, Object> row = new HashMap<>();
+        row.put("selected_office_name", "Srei Santhor - Preaek Rumdeng");
+        row.put("section_order", section);
+        row.put("gl_code", glCode);
+        row.put("account_name", name);
+        row.put("account_usage", usage);
+        row.put("month_usd", new BigDecimal(monthUsd));
+        row.put("month_khr", new BigDecimal(monthKhr));
+        row.put("ytd_usd", new BigDecimal(ytdUsd));
+        row.put("ytd_khr", new BigDecimal(ytdKhr));
         return row;
     }
 

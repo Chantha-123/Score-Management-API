@@ -20,6 +20,7 @@
 package org.apache.fineract.portfolio.client.data;
 
 import java.io.Serializable;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
 import org.apache.fineract.infrastructure.codes.data.CodeValueData;
@@ -62,6 +63,11 @@ public final class ClientFamilyMembersData implements Serializable {
 
     private final Boolean isDependent;
 
+    private final String occupation;
+
+    // monthly income
+    private final BigDecimal income;
+
     // template holder
     private final Collection<CodeValueData> relationshipIdOptions;
     private final Collection<CodeValueData> genderIdOptions;
@@ -73,8 +79,11 @@ public final class ClientFamilyMembersData implements Serializable {
             final String relationship, final Long relationshipId, final String maritalStatus, final Long maritalStatusId,
             final String gender, final Long genderId, final LocalDate dateOfBirth, final String profession, final Long professionId,
             final Collection<CodeValueData> relationshipIdOptions, final Collection<CodeValueData> genderIdOptions,
-            final Collection<CodeValueData> maritalStatusIdOptions, final Collection<CodeValueData> professionIdOptions) {
+            final Collection<CodeValueData> maritalStatusIdOptions, final Collection<CodeValueData> professionIdOptions,
+            final String occupation, final BigDecimal income) {
         this.id = id;
+        this.occupation = occupation;
+        this.income = income;
         this.clientId = clientId;
         this.firstName = firstName;
         this.middleName = middleName;
@@ -102,10 +111,11 @@ public final class ClientFamilyMembersData implements Serializable {
     public static ClientFamilyMembersData instance(final Long id, final Long clientId, final String firstName, final String middleName,
             final String lastName, final String qualification, final String mobileNumber, final Long age, final Boolean isDependent,
             final String relationship, final Long relationshipId, final String maritalStatus, final Long maritalStatusId,
-            final String gender, final Long genderId, final LocalDate dateOfBirth, final String profession, final Long professionId) {
+            final String gender, final Long genderId, final LocalDate dateOfBirth, final String profession, final Long professionId,
+            final String occupation, final BigDecimal income) {
         return new ClientFamilyMembersData(id, clientId, firstName, middleName, lastName, qualification, mobileNumber, age, isDependent,
                 relationship, relationshipId, maritalStatus, maritalStatusId, gender, genderId, dateOfBirth, profession, professionId, null,
-                null, null, null);
+                null, null, null, occupation, income);
     }
 
     public static ClientFamilyMembersData templateInstance(final Collection<CodeValueData> relationshipIdOptions,
@@ -113,7 +123,7 @@ public final class ClientFamilyMembersData implements Serializable {
             final Collection<CodeValueData> professionIdOptions) {
 
         return new ClientFamilyMembersData(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, relationshipIdOptions, genderIdOptions, maritalStatusIdOptions, professionIdOptions);
+                null, null, relationshipIdOptions, genderIdOptions, maritalStatusIdOptions, professionIdOptions, null, null);
     }
 
     public Long getId() {

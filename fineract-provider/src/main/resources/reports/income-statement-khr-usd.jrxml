@@ -1,0 +1,714 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements. See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership. The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<!-- Stretchy report "Income Statement KHR USD" (report_type = Jasper), layout of the finance IS sheet: income and expense
+     accounts in chart order, header accounts with subtotals of their sub-accounts, Current Month and Year To Date amounts in
+     USD and KHR (each in its own currency, never added together), section totals, Total Revenues, Total Expenses, Net Income
+     Before Taxes, income tax and Net Income. Run with R_officeId (1 = head office, i.e. all offices) and R_endDate
+     (yyyy-MM-dd): Current Month = first of R_endDate's month to R_endDate, Year To Date = 1 January of that year to R_endDate.
+     Sections by GL code: income 50 = from banks, 51 = from loans, other income = Other Income; expenses 61 = Interest Expense,
+     62 = Cost of Goods Sold, 65 = Depreciation Expense, 64110101 / 64110201 (income tax on profit) = Income Tax after Net
+     Income Before Taxes, other expenses = Operating Expense. -->
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports"
+              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+              xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd"
+              name="income-statement-khr-usd" pageWidth="842" pageHeight="595" orientation="Landscape" columnWidth="802"
+              leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" whenNoDataType="NoDataSection">
+
+    <property name="net.sf.jasperreports.export.pdf.glyph.renderer.blocks" value="khmer"/>
+    <property name="net.sf.jasperreports.export.csv.exclude.origin.band.title" value="title"/>
+    <property name="net.sf.jasperreports.export.csv.exclude.origin.band.pageFooter" value="pageFooter"/>
+    <property name="net.sf.jasperreports.export.csv.exclude.origin.keep.first.band.columnHeader" value="columnHeader"/>
+    <property name="net.sf.jasperreports.export.xls.exclude.origin.band.pageFooter" value="pageFooter"/>
+    <property name="net.sf.jasperreports.export.xls.exclude.origin.keep.first.band.columnHeader" value="columnHeader"/>
+
+    <!-- Latin text (account names use the en dash) in DejaVu Sans; Khmer characters fall back to Battambang -->
+    <style name="Base" isDefault="true" fontName="DejaVu Sans Khmer" fontSize="7"/>
+    <style name="Cell" style="Base" vTextAlign="Middle">
+        <box leftPadding="3" rightPadding="3"><pen lineWidth="0.25" lineColor="#BFBFBF"/></box>
+    </style>
+    <style name="ColumnHeader" style="Cell" isBold="true" mode="Opaque" backcolor="#1F3864" forecolor="#FFFFFF" hTextAlign="Center"/>
+    <!-- account rows: header accounts (account_usage 2) bold red on a light-blue band, detail accounts plain -->
+    <style name="RowText" style="Cell">
+        <conditionalStyle>
+            <conditionExpression><![CDATA[$V{isHeader}]]></conditionExpression>
+            <style isBold="true" forecolor="#C00000"/>
+        </conditionalStyle>
+    </style>
+    <style name="RowAmount" style="Cell" hTextAlign="Right" pattern="#,##0.00;(#,##0.00)">
+        <conditionalStyle>
+            <conditionExpression><![CDATA[$V{isHeader}]]></conditionExpression>
+            <style isBold="true" mode="Opaque" backcolor="#DDEBF7"/>
+        </conditionalStyle>
+    </style>
+    <style name="SideHeader" style="Cell" isBold="true" fontSize="8" mode="Opaque" backcolor="#1F3864" forecolor="#FFFFFF"/>
+    <style name="PartHeader" style="Cell" isBold="true" fontSize="8" mode="Opaque" backcolor="#2E75B6" forecolor="#FFFFFF"/>
+    <style name="SectionHeader" style="Cell" isBold="true" mode="Opaque" backcolor="#BDD7EE" forecolor="#1F3864"/>
+    <style name="SubtotalText" style="Cell" isBold="true" hTextAlign="Right" mode="Opaque" backcolor="#D9D9D9"/>
+    <style name="SubtotalAmount" style="Cell" isBold="true" hTextAlign="Right" pattern="#,##0.00;(#,##0.00)" mode="Opaque" backcolor="#D9D9D9"/>
+    <style name="TotalText" style="Cell" isBold="true" fontSize="8" hTextAlign="Right" mode="Opaque" backcolor="#1F3864" forecolor="#FFFFFF"/>
+    <style name="TotalAmount" style="Cell" isBold="true" fontSize="8" hTextAlign="Right" pattern="#,##0.00;(#,##0.00)" mode="Opaque" backcolor="#1F3864" forecolor="#FFFFFF"/>
+    <style name="CheckText" style="Base" hTextAlign="Right" vTextAlign="Middle" forecolor="#555555"/>
+    <style name="SignLabel" style="Base" fontSize="8" isBold="true"/>
+    <style name="SignText" style="Base" fontSize="8"/>
+    <style name="Label" style="Base" forecolor="#555555"/>
+
+    <!-- Supplied by the service on every run -->
+    <parameter name="currentDate" class="java.util.Date"/>
+    <parameter name="currentDateTime" class="java.util.Date"/>
+    <parameter name="currentUserHierarchy" class="java.lang.String"/>
+    <parameter name="currentUserName" class="java.lang.String"/>
+    <!-- Stretchy parameter variables -->
+    <parameter name="officeId" class="java.lang.Long">
+        <!-- Office 1 (head office) means all offices; any other office means that office only -->
+        <defaultValueExpression><![CDATA[1L]]></defaultValueExpression>
+    </parameter>
+    <parameter name="endDate" class="java.util.Date">
+        <defaultValueExpression><![CDATA[$P{currentDate}]]></defaultValueExpression>
+    </parameter>
+    <!-- Derived from endDate: calendar month and calendar year -->
+    <parameter name="monthStartDate" class="java.util.Date">
+        <defaultValueExpression><![CDATA[java.sql.Date.valueOf(new java.sql.Date($P{endDate}.getTime()).toLocalDate().withDayOfMonth(1))]]></defaultValueExpression>
+    </parameter>
+    <parameter name="yearStartDate" class="java.util.Date">
+        <defaultValueExpression><![CDATA[java.sql.Date.valueOf(new java.sql.Date($P{endDate}.getTime()).toLocalDate().withDayOfYear(1))]]></defaultValueExpression>
+    </parameter>
+    <!-- Signature blocks (from the finance sheets); not stretchy parameters, change them here -->
+    <parameter name="preparedByName" class="java.lang.String">
+        <defaultValueExpression><![CDATA["CHHAY Tonghe"]]></defaultValueExpression>
+    </parameter>
+    <parameter name="preparedByTitle" class="java.lang.String">
+        <defaultValueExpression><![CDATA["Chief Executive Officer"]]></defaultValueExpression>
+    </parameter>
+    <parameter name="approvedByName" class="java.lang.String">
+        <defaultValueExpression><![CDATA["THAN Sreysros"]]></defaultValueExpression>
+    </parameter>
+    <parameter name="approvedByTitle" class="java.lang.String">
+        <defaultValueExpression><![CDATA["Chief Finance and Human Resource"]]></defaultValueExpression>
+    </parameter>
+
+    <!-- tree: every account with itself and its ancestors (any depth); a header row sums the sub-accounts in its own section
+         (so the income tax accounts are not counted in the Tax Expense header). balance: net credit per account, journal
+         currency and period (type_enum 1 = credit, 2 = debit); income shows credit - debit, expenses debit - credit. -->
+    <queryString>
+        <![CDATA[
+WITH RECURSIVE tree (account_id, ancestor_id) AS (
+    SELECT gl.id, gl.id FROM acc_gl_account gl
+    UNION ALL
+    SELECT child.id, t.ancestor_id FROM acc_gl_account child JOIN tree t ON child.parent_id = t.account_id
+),
+balance AS (
+    SELECT je.account_id,
+           SUM(CASE WHEN je.currency_code = 'USD' AND je.entry_date >= $P{monthStartDate} THEN
+                   CASE WHEN je.type_enum = 1 THEN COALESCE(je.amount, 0) ELSE -COALESCE(je.amount, 0) END
+               ELSE 0 END) AS month_usd_credit_net,
+           SUM(CASE WHEN je.currency_code = 'KHR' AND je.entry_date >= $P{monthStartDate} THEN
+                   CASE WHEN je.type_enum = 1 THEN COALESCE(je.amount, 0) ELSE -COALESCE(je.amount, 0) END
+               ELSE 0 END) AS month_khr_credit_net,
+           SUM(CASE WHEN je.currency_code = 'USD' THEN
+                   CASE WHEN je.type_enum = 1 THEN COALESCE(je.amount, 0) ELSE -COALESCE(je.amount, 0) END
+               ELSE 0 END) AS ytd_usd_credit_net,
+           SUM(CASE WHEN je.currency_code = 'KHR' THEN
+                   CASE WHEN je.type_enum = 1 THEN COALESCE(je.amount, 0) ELSE -COALESCE(je.amount, 0) END
+               ELSE 0 END) AS ytd_khr_credit_net
+    FROM acc_gl_journal_entry je
+    JOIN m_office jo ON jo.id = je.office_id
+    WHERE je.type_enum IN (1, 2)
+      AND ($P{officeId} = 1 OR je.office_id = $P{officeId})
+      AND jo.hierarchy LIKE CONCAT($P{currentUserHierarchy}, '%')
+      AND je.entry_date >= $P{yearStartDate}
+      AND je.entry_date <= $P{endDate}
+    GROUP BY je.account_id
+),
+account_section AS (
+    SELECT gl.id,
+           CASE WHEN gl.classification_enum = 4 THEN
+                    CASE WHEN gl.gl_code LIKE '50%' THEN 1 WHEN gl.gl_code LIKE '51%' THEN 2 ELSE 3 END
+                ELSE
+                    CASE WHEN gl.gl_code IN ('64110101', '64110201') THEN 9
+                         WHEN gl.gl_code LIKE '61%' THEN 5 WHEN gl.gl_code LIKE '62%' THEN 6
+                         WHEN gl.gl_code LIKE '65%' THEN 8 ELSE 7 END
+           END AS section_order,
+           CASE WHEN gl.classification_enum = 4 THEN 1 ELSE -1 END AS sign
+    FROM acc_gl_account gl
+    WHERE gl.classification_enum IN (4, 5)
+)
+SELECT (SELECT so.name FROM m_office so WHERE so.id = $P{officeId}) AS selected_office_name,
+       s.section_order,
+       gl.gl_code,
+       gl.name AS account_name,
+       gl.account_usage,
+       SUM(COALESCE(b.month_usd_credit_net * ds.sign, 0)) AS month_usd,
+       SUM(COALESCE(b.month_khr_credit_net * ds.sign, 0)) AS month_khr,
+       SUM(COALESCE(b.ytd_usd_credit_net * ds.sign, 0)) AS ytd_usd,
+       SUM(COALESCE(b.ytd_khr_credit_net * ds.sign, 0)) AS ytd_khr
+FROM account_section s
+JOIN acc_gl_account gl ON gl.id = s.id
+LEFT JOIN tree t ON t.ancestor_id = s.id
+LEFT JOIN account_section ds ON ds.id = t.account_id AND ds.section_order = s.section_order
+LEFT JOIN balance b ON b.account_id = ds.id
+WHERE gl.disabled = false OR gl.id IN (SELECT bb.account_id FROM balance bb)
+GROUP BY s.section_order, gl.id, gl.gl_code, gl.name, gl.account_usage
+ORDER BY s.section_order, gl.id
+        ]]>
+    </queryString>
+
+    <field name="selected_office_name" class="java.lang.String"/>
+    <field name="section_order" class="java.lang.Integer"/>
+    <field name="gl_code" class="java.lang.String"/>
+    <field name="account_name" class="java.lang.String"/>
+    <field name="account_usage" class="java.lang.Integer"/>
+    <field name="month_usd" class="java.math.BigDecimal"/>
+    <field name="month_khr" class="java.math.BigDecimal"/>
+    <field name="ytd_usd" class="java.math.BigDecimal"/>
+    <field name="ytd_khr" class="java.math.BigDecimal"/>
+
+    <!-- account_usage 2 = header account; totals add detail accounts only (header rows are already sums of them) -->
+    <variable name="isHeader" class="java.lang.Boolean">
+        <variableExpression><![CDATA[Integer.valueOf(2).equals($F{account_usage})]]></variableExpression>
+    </variable>
+    <variable name="section_month_usd" class="java.math.BigDecimal" resetType="Group" resetGroup="section" calculation="Sum">
+        <variableExpression><![CDATA[!$V{isHeader} && $F{month_usd} != null && (true) ? $F{month_usd} : java.math.BigDecimal.ZERO]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="side_month_usd" class="java.math.BigDecimal" resetType="Group" resetGroup="side" calculation="Sum">
+        <variableExpression><![CDATA[!$V{isHeader} && $F{month_usd} != null && (true) ? $F{month_usd} : java.math.BigDecimal.ZERO]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="revenue_month_usd" class="java.math.BigDecimal" resetType="Report" calculation="Sum">
+        <variableExpression><![CDATA[!$V{isHeader} && $F{month_usd} != null && ($F{section_order}.intValue() <= 3) ? $F{month_usd} : java.math.BigDecimal.ZERO]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="expense_month_usd" class="java.math.BigDecimal" resetType="Report" calculation="Sum">
+        <variableExpression><![CDATA[!$V{isHeader} && $F{month_usd} != null && ($F{section_order}.intValue() > 3 && $F{section_order}.intValue() <= 8) ? $F{month_usd} : java.math.BigDecimal.ZERO]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="tax_month_usd" class="java.math.BigDecimal" resetType="Report" calculation="Sum">
+        <variableExpression><![CDATA[!$V{isHeader} && $F{month_usd} != null && ($F{section_order}.intValue() == 9) ? $F{month_usd} : java.math.BigDecimal.ZERO]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="section_month_khr" class="java.math.BigDecimal" resetType="Group" resetGroup="section" calculation="Sum">
+        <variableExpression><![CDATA[!$V{isHeader} && $F{month_khr} != null && (true) ? $F{month_khr} : java.math.BigDecimal.ZERO]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="side_month_khr" class="java.math.BigDecimal" resetType="Group" resetGroup="side" calculation="Sum">
+        <variableExpression><![CDATA[!$V{isHeader} && $F{month_khr} != null && (true) ? $F{month_khr} : java.math.BigDecimal.ZERO]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="revenue_month_khr" class="java.math.BigDecimal" resetType="Report" calculation="Sum">
+        <variableExpression><![CDATA[!$V{isHeader} && $F{month_khr} != null && ($F{section_order}.intValue() <= 3) ? $F{month_khr} : java.math.BigDecimal.ZERO]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="expense_month_khr" class="java.math.BigDecimal" resetType="Report" calculation="Sum">
+        <variableExpression><![CDATA[!$V{isHeader} && $F{month_khr} != null && ($F{section_order}.intValue() > 3 && $F{section_order}.intValue() <= 8) ? $F{month_khr} : java.math.BigDecimal.ZERO]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="tax_month_khr" class="java.math.BigDecimal" resetType="Report" calculation="Sum">
+        <variableExpression><![CDATA[!$V{isHeader} && $F{month_khr} != null && ($F{section_order}.intValue() == 9) ? $F{month_khr} : java.math.BigDecimal.ZERO]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="section_ytd_usd" class="java.math.BigDecimal" resetType="Group" resetGroup="section" calculation="Sum">
+        <variableExpression><![CDATA[!$V{isHeader} && $F{ytd_usd} != null && (true) ? $F{ytd_usd} : java.math.BigDecimal.ZERO]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="side_ytd_usd" class="java.math.BigDecimal" resetType="Group" resetGroup="side" calculation="Sum">
+        <variableExpression><![CDATA[!$V{isHeader} && $F{ytd_usd} != null && (true) ? $F{ytd_usd} : java.math.BigDecimal.ZERO]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="revenue_ytd_usd" class="java.math.BigDecimal" resetType="Report" calculation="Sum">
+        <variableExpression><![CDATA[!$V{isHeader} && $F{ytd_usd} != null && ($F{section_order}.intValue() <= 3) ? $F{ytd_usd} : java.math.BigDecimal.ZERO]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="expense_ytd_usd" class="java.math.BigDecimal" resetType="Report" calculation="Sum">
+        <variableExpression><![CDATA[!$V{isHeader} && $F{ytd_usd} != null && ($F{section_order}.intValue() > 3 && $F{section_order}.intValue() <= 8) ? $F{ytd_usd} : java.math.BigDecimal.ZERO]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="tax_ytd_usd" class="java.math.BigDecimal" resetType="Report" calculation="Sum">
+        <variableExpression><![CDATA[!$V{isHeader} && $F{ytd_usd} != null && ($F{section_order}.intValue() == 9) ? $F{ytd_usd} : java.math.BigDecimal.ZERO]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="section_ytd_khr" class="java.math.BigDecimal" resetType="Group" resetGroup="section" calculation="Sum">
+        <variableExpression><![CDATA[!$V{isHeader} && $F{ytd_khr} != null && (true) ? $F{ytd_khr} : java.math.BigDecimal.ZERO]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="side_ytd_khr" class="java.math.BigDecimal" resetType="Group" resetGroup="side" calculation="Sum">
+        <variableExpression><![CDATA[!$V{isHeader} && $F{ytd_khr} != null && (true) ? $F{ytd_khr} : java.math.BigDecimal.ZERO]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="revenue_ytd_khr" class="java.math.BigDecimal" resetType="Report" calculation="Sum">
+        <variableExpression><![CDATA[!$V{isHeader} && $F{ytd_khr} != null && ($F{section_order}.intValue() <= 3) ? $F{ytd_khr} : java.math.BigDecimal.ZERO]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="expense_ytd_khr" class="java.math.BigDecimal" resetType="Report" calculation="Sum">
+        <variableExpression><![CDATA[!$V{isHeader} && $F{ytd_khr} != null && ($F{section_order}.intValue() > 3 && $F{section_order}.intValue() <= 8) ? $F{ytd_khr} : java.math.BigDecimal.ZERO]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="tax_ytd_khr" class="java.math.BigDecimal" resetType="Report" calculation="Sum">
+        <variableExpression><![CDATA[!$V{isHeader} && $F{ytd_khr} != null && ($F{section_order}.intValue() == 9) ? $F{ytd_khr} : java.math.BigDecimal.ZERO]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+
+    <group name="side">
+        <groupExpression><![CDATA[($F{section_order}.intValue() <= 3 ? 1 : $F{section_order}.intValue() <= 8 ? 2 : 3)]]></groupExpression>
+        <groupHeader>
+            <band height="18">
+                <printWhenExpression><![CDATA[($F{section_order}.intValue() <= 3 ? 1 : $F{section_order}.intValue() <= 8 ? 2 : 3) < 3]]></printWhenExpression>
+            <textField>
+                <reportElement style="SideHeader" x="0" y="2" width="802" height="16"></reportElement>
+                <textFieldExpression><![CDATA[($F{section_order}.intValue() <= 3 ? 1 : $F{section_order}.intValue() <= 8 ? 2 : 3) == 1 ? "Revenue" : "Expenses"]]></textFieldExpression>
+            </textField>
+            </band>
+        </groupHeader>
+        <groupFooter>
+            <band height="36">
+                <printWhenExpression><![CDATA[($F{section_order}.intValue() <= 3 ? 1 : $F{section_order}.intValue() <= 8 ? 2 : 3) < 3]]></printWhenExpression>
+            <textField>
+                <reportElement style="TotalText" x="0" y="2" width="442" height="16"></reportElement>
+                <textFieldExpression><![CDATA[($F{section_order}.intValue() <= 3 ? 1 : $F{section_order}.intValue() <= 8 ? 2 : 3) == 1 ? "Total Revenues" : "Total Expenses"]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="TotalAmount" x="442" y="2" width="90" height="16">
+                    <printWhenExpression><![CDATA[$V{side_month_usd} != null && ($V{side_month_usd}).signum() != 0]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$V{side_month_usd}]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="TotalAmount" x="442" y="2" width="90" height="16">
+                    <printWhenExpression><![CDATA[($V{side_month_usd} == null || ($V{side_month_usd}).signum() == 0)]]></printWhenExpression>
+                </reportElement>
+                <text><![CDATA[-]]></text>
+            </staticText>
+            <textField>
+                <reportElement style="TotalAmount" x="532" y="2" width="90" height="16">
+                    <printWhenExpression><![CDATA[$V{side_month_khr} != null && ($V{side_month_khr}).signum() != 0]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$V{side_month_khr}]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="TotalAmount" x="532" y="2" width="90" height="16">
+                    <printWhenExpression><![CDATA[($V{side_month_khr} == null || ($V{side_month_khr}).signum() == 0)]]></printWhenExpression>
+                </reportElement>
+                <text><![CDATA[-]]></text>
+            </staticText>
+            <textField>
+                <reportElement style="TotalAmount" x="622" y="2" width="90" height="16">
+                    <printWhenExpression><![CDATA[$V{side_ytd_usd} != null && ($V{side_ytd_usd}).signum() != 0]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$V{side_ytd_usd}]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="TotalAmount" x="622" y="2" width="90" height="16">
+                    <printWhenExpression><![CDATA[($V{side_ytd_usd} == null || ($V{side_ytd_usd}).signum() == 0)]]></printWhenExpression>
+                </reportElement>
+                <text><![CDATA[-]]></text>
+            </staticText>
+            <textField>
+                <reportElement style="TotalAmount" x="712" y="2" width="90" height="16">
+                    <printWhenExpression><![CDATA[$V{side_ytd_khr} != null && ($V{side_ytd_khr}).signum() != 0]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$V{side_ytd_khr}]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="TotalAmount" x="712" y="2" width="90" height="16">
+                    <printWhenExpression><![CDATA[($V{side_ytd_khr} == null || ($V{side_ytd_khr}).signum() == 0)]]></printWhenExpression>
+                </reportElement>
+                <text><![CDATA[-]]></text>
+            </staticText>
+            <textField>
+                <reportElement style="TotalText" x="0" y="18" width="442" height="16">
+                    <printWhenExpression><![CDATA[($F{section_order}.intValue() <= 3 ? 1 : $F{section_order}.intValue() <= 8 ? 2 : 3) == 2]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA["Net Income Before Taxes"]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="TotalAmount" x="442" y="18" width="90" height="16">
+                    <printWhenExpression><![CDATA[(($F{section_order}.intValue() <= 3 ? 1 : $F{section_order}.intValue() <= 8 ? 2 : 3) == 2) && $V{revenue_month_usd}.subtract($V{expense_month_usd}) != null && ($V{revenue_month_usd}.subtract($V{expense_month_usd})).signum() != 0]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$V{revenue_month_usd}.subtract($V{expense_month_usd})]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="TotalAmount" x="442" y="18" width="90" height="16">
+                    <printWhenExpression><![CDATA[(($F{section_order}.intValue() <= 3 ? 1 : $F{section_order}.intValue() <= 8 ? 2 : 3) == 2) && ($V{revenue_month_usd}.subtract($V{expense_month_usd}) == null || ($V{revenue_month_usd}.subtract($V{expense_month_usd})).signum() == 0)]]></printWhenExpression>
+                </reportElement>
+                <text><![CDATA[-]]></text>
+            </staticText>
+            <textField>
+                <reportElement style="TotalAmount" x="532" y="18" width="90" height="16">
+                    <printWhenExpression><![CDATA[(($F{section_order}.intValue() <= 3 ? 1 : $F{section_order}.intValue() <= 8 ? 2 : 3) == 2) && $V{revenue_month_khr}.subtract($V{expense_month_khr}) != null && ($V{revenue_month_khr}.subtract($V{expense_month_khr})).signum() != 0]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$V{revenue_month_khr}.subtract($V{expense_month_khr})]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="TotalAmount" x="532" y="18" width="90" height="16">
+                    <printWhenExpression><![CDATA[(($F{section_order}.intValue() <= 3 ? 1 : $F{section_order}.intValue() <= 8 ? 2 : 3) == 2) && ($V{revenue_month_khr}.subtract($V{expense_month_khr}) == null || ($V{revenue_month_khr}.subtract($V{expense_month_khr})).signum() == 0)]]></printWhenExpression>
+                </reportElement>
+                <text><![CDATA[-]]></text>
+            </staticText>
+            <textField>
+                <reportElement style="TotalAmount" x="622" y="18" width="90" height="16">
+                    <printWhenExpression><![CDATA[(($F{section_order}.intValue() <= 3 ? 1 : $F{section_order}.intValue() <= 8 ? 2 : 3) == 2) && $V{revenue_ytd_usd}.subtract($V{expense_ytd_usd}) != null && ($V{revenue_ytd_usd}.subtract($V{expense_ytd_usd})).signum() != 0]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$V{revenue_ytd_usd}.subtract($V{expense_ytd_usd})]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="TotalAmount" x="622" y="18" width="90" height="16">
+                    <printWhenExpression><![CDATA[(($F{section_order}.intValue() <= 3 ? 1 : $F{section_order}.intValue() <= 8 ? 2 : 3) == 2) && ($V{revenue_ytd_usd}.subtract($V{expense_ytd_usd}) == null || ($V{revenue_ytd_usd}.subtract($V{expense_ytd_usd})).signum() == 0)]]></printWhenExpression>
+                </reportElement>
+                <text><![CDATA[-]]></text>
+            </staticText>
+            <textField>
+                <reportElement style="TotalAmount" x="712" y="18" width="90" height="16">
+                    <printWhenExpression><![CDATA[(($F{section_order}.intValue() <= 3 ? 1 : $F{section_order}.intValue() <= 8 ? 2 : 3) == 2) && $V{revenue_ytd_khr}.subtract($V{expense_ytd_khr}) != null && ($V{revenue_ytd_khr}.subtract($V{expense_ytd_khr})).signum() != 0]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$V{revenue_ytd_khr}.subtract($V{expense_ytd_khr})]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="TotalAmount" x="712" y="18" width="90" height="16">
+                    <printWhenExpression><![CDATA[(($F{section_order}.intValue() <= 3 ? 1 : $F{section_order}.intValue() <= 8 ? 2 : 3) == 2) && ($V{revenue_ytd_khr}.subtract($V{expense_ytd_khr}) == null || ($V{revenue_ytd_khr}.subtract($V{expense_ytd_khr})).signum() == 0)]]></printWhenExpression>
+                </reportElement>
+                <text><![CDATA[-]]></text>
+            </staticText>
+            </band>
+        </groupFooter>
+    </group>
+    <group name="section">
+        <groupExpression><![CDATA[$F{section_order}]]></groupExpression>
+        <groupHeader>
+            <band height="14">
+                <printWhenExpression><![CDATA[$F{section_order}.intValue() != 9]]></printWhenExpression>
+            <textField>
+                <reportElement style="SectionHeader" x="0" y="0" width="802" height="14"></reportElement>
+                <textFieldExpression><![CDATA[($F{section_order}.intValue() == 1 ? "Interest Income from banks" : $F{section_order}.intValue() == 2 ? "Interest Income from loans" : $F{section_order}.intValue() == 3 ? "Other Income" : $F{section_order}.intValue() == 5 ? "Interest Expense" : $F{section_order}.intValue() == 6 ? "Cost of Goods Sold" : $F{section_order}.intValue() == 7 ? "Operating Expense" : $F{section_order}.intValue() == 8 ? "Depreciation Expense" : "Income Tax")]]></textFieldExpression>
+            </textField>
+            </band>
+        </groupHeader>
+        <groupFooter>
+            <band height="16">
+                <printWhenExpression><![CDATA[$F{section_order}.intValue() != 9]]></printWhenExpression>
+            <textField>
+                <reportElement style="SubtotalText" x="0" y="0" width="442" height="16"></reportElement>
+                <textFieldExpression><![CDATA["Total " + ($F{section_order}.intValue() == 1 ? "Interest Income from banks" : $F{section_order}.intValue() == 2 ? "Interest Income from loans" : $F{section_order}.intValue() == 3 ? "Other Income" : $F{section_order}.intValue() == 5 ? "Interest Expense" : $F{section_order}.intValue() == 6 ? "Cost of Goods Sold" : $F{section_order}.intValue() == 7 ? "Operating Expense" : $F{section_order}.intValue() == 8 ? "Depreciation Expense" : "Income Tax")]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="SubtotalAmount" x="442" y="0" width="90" height="16">
+                    <printWhenExpression><![CDATA[$V{section_month_usd} != null && ($V{section_month_usd}).signum() != 0]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$V{section_month_usd}]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="SubtotalAmount" x="442" y="0" width="90" height="16">
+                    <printWhenExpression><![CDATA[($V{section_month_usd} == null || ($V{section_month_usd}).signum() == 0)]]></printWhenExpression>
+                </reportElement>
+                <text><![CDATA[-]]></text>
+            </staticText>
+            <textField>
+                <reportElement style="SubtotalAmount" x="532" y="0" width="90" height="16">
+                    <printWhenExpression><![CDATA[$V{section_month_khr} != null && ($V{section_month_khr}).signum() != 0]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$V{section_month_khr}]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="SubtotalAmount" x="532" y="0" width="90" height="16">
+                    <printWhenExpression><![CDATA[($V{section_month_khr} == null || ($V{section_month_khr}).signum() == 0)]]></printWhenExpression>
+                </reportElement>
+                <text><![CDATA[-]]></text>
+            </staticText>
+            <textField>
+                <reportElement style="SubtotalAmount" x="622" y="0" width="90" height="16">
+                    <printWhenExpression><![CDATA[$V{section_ytd_usd} != null && ($V{section_ytd_usd}).signum() != 0]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$V{section_ytd_usd}]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="SubtotalAmount" x="622" y="0" width="90" height="16">
+                    <printWhenExpression><![CDATA[($V{section_ytd_usd} == null || ($V{section_ytd_usd}).signum() == 0)]]></printWhenExpression>
+                </reportElement>
+                <text><![CDATA[-]]></text>
+            </staticText>
+            <textField>
+                <reportElement style="SubtotalAmount" x="712" y="0" width="90" height="16">
+                    <printWhenExpression><![CDATA[$V{section_ytd_khr} != null && ($V{section_ytd_khr}).signum() != 0]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$V{section_ytd_khr}]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="SubtotalAmount" x="712" y="0" width="90" height="16">
+                    <printWhenExpression><![CDATA[($V{section_ytd_khr} == null || ($V{section_ytd_khr}).signum() == 0)]]></printWhenExpression>
+                </reportElement>
+                <text><![CDATA[-]]></text>
+            </staticText>
+            </band>
+        </groupFooter>
+    </group>
+
+    <title>
+        <band height="84">
+            <staticText>
+                <reportElement x="0" y="0" width="802" height="24"/>
+                <textElement textAlignment="Center"><font size="14" isBold="true"/></textElement>
+                <text><![CDATA[INCOME STATEMENT]]></text>
+            </staticText>
+            <textField>
+                <reportElement x="0" y="24" width="802" height="18"/>
+                <textElement textAlignment="Center"><font size="10" isBold="true"/></textElement>
+                <textFieldExpression><![CDATA[$F{selected_office_name} + (Long.valueOf(1L).equals($P{officeId}) ? " (all offices)" : "")]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement x="0" y="42" width="802" height="24"/>
+                <textElement textAlignment="Center"><font size="9"/></textElement>
+                <textFieldExpression><![CDATA["កាលបរិច្ឆេទ : " + new java.text.SimpleDateFormat("dd-MM-yyyy").format($P{endDate})]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="Label" x="0" y="66" width="802" height="14"/>
+                <textElement textAlignment="Center"/>
+                <textFieldExpression><![CDATA["Current Month " + new java.text.SimpleDateFormat("dd-MM-yyyy").format($P{monthStartDate}) + " to " + new java.text.SimpleDateFormat("dd-MM-yyyy").format($P{endDate}) + "     Year To Date " + new java.text.SimpleDateFormat("dd-MM-yyyy").format($P{yearStartDate}) + " to " + new java.text.SimpleDateFormat("dd-MM-yyyy").format($P{endDate})]]></textFieldExpression>
+            </textField>
+        </band>
+    </title>
+
+    <columnHeader>
+        <band height="28">
+            <staticText>
+                <reportElement style="ColumnHeader" x="0" y="0" width="58" height="28"/>
+                <text><![CDATA[GL CODE]]></text>
+            </staticText>
+            <staticText>
+                <reportElement style="ColumnHeader" x="58" y="0" width="384" height="28"/>
+                <text><![CDATA[DESCRIPTION]]></text>
+            </staticText>
+            <staticText>
+                <reportElement style="ColumnHeader" x="442" y="0" width="180" height="14"/>
+                <text><![CDATA[Current Month]]></text>
+            </staticText>
+            <staticText>
+                <reportElement style="ColumnHeader" x="442" y="14" width="90" height="14"/>
+                <text><![CDATA[USD]]></text>
+            </staticText>
+            <staticText>
+                <reportElement style="ColumnHeader" x="532" y="14" width="90" height="14"/>
+                <text><![CDATA[KHR]]></text>
+            </staticText>
+            <staticText>
+                <reportElement style="ColumnHeader" x="622" y="0" width="180" height="14"/>
+                <text><![CDATA[Year To Date]]></text>
+            </staticText>
+            <staticText>
+                <reportElement style="ColumnHeader" x="622" y="14" width="90" height="14"/>
+                <text><![CDATA[USD]]></text>
+            </staticText>
+            <staticText>
+                <reportElement style="ColumnHeader" x="712" y="14" width="90" height="14"/>
+                <text><![CDATA[KHR]]></text>
+            </staticText>
+        </band>
+    </columnHeader>
+
+    <detail>
+        <band height="14">
+            <textField isBlankWhenNull="true">
+                <reportElement style="RowText" x="0" y="0" width="58" height="14"></reportElement>
+                <textFieldExpression><![CDATA[$F{gl_code}]]></textFieldExpression>
+            </textField>
+            <textField textAdjust="StretchHeight">
+                <reportElement style="RowText" x="58" y="0" width="384" height="14"></reportElement>
+                <textFieldExpression><![CDATA[$F{account_name}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="RowAmount" x="442" y="0" width="90" height="14">
+                    <printWhenExpression><![CDATA[$F{month_usd} != null && ($F{month_usd}).signum() != 0]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$F{month_usd}]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="RowAmount" x="442" y="0" width="90" height="14">
+                    <printWhenExpression><![CDATA[($F{month_usd} == null || ($F{month_usd}).signum() == 0)]]></printWhenExpression>
+                </reportElement>
+                <text><![CDATA[-]]></text>
+            </staticText>
+            <textField>
+                <reportElement style="RowAmount" x="532" y="0" width="90" height="14">
+                    <printWhenExpression><![CDATA[$F{month_khr} != null && ($F{month_khr}).signum() != 0]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$F{month_khr}]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="RowAmount" x="532" y="0" width="90" height="14">
+                    <printWhenExpression><![CDATA[($F{month_khr} == null || ($F{month_khr}).signum() == 0)]]></printWhenExpression>
+                </reportElement>
+                <text><![CDATA[-]]></text>
+            </staticText>
+            <textField>
+                <reportElement style="RowAmount" x="622" y="0" width="90" height="14">
+                    <printWhenExpression><![CDATA[$F{ytd_usd} != null && ($F{ytd_usd}).signum() != 0]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$F{ytd_usd}]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="RowAmount" x="622" y="0" width="90" height="14">
+                    <printWhenExpression><![CDATA[($F{ytd_usd} == null || ($F{ytd_usd}).signum() == 0)]]></printWhenExpression>
+                </reportElement>
+                <text><![CDATA[-]]></text>
+            </staticText>
+            <textField>
+                <reportElement style="RowAmount" x="712" y="0" width="90" height="14">
+                    <printWhenExpression><![CDATA[$F{ytd_khr} != null && ($F{ytd_khr}).signum() != 0]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$F{ytd_khr}]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="RowAmount" x="712" y="0" width="90" height="14">
+                    <printWhenExpression><![CDATA[($F{ytd_khr} == null || ($F{ytd_khr}).signum() == 0)]]></printWhenExpression>
+                </reportElement>
+                <text><![CDATA[-]]></text>
+            </staticText>
+        </band>
+    </detail>
+
+    <pageFooter>
+        <band height="16">
+            <textField>
+                <reportElement style="Label" x="0" y="2" width="267" height="12"/>
+                <textFieldExpression><![CDATA["Printed by " + $P{currentUserName}]]></textFieldExpression>
+            </textField>
+            <textField pattern="dd MMM yyyy HH:mm">
+                <reportElement style="Label" x="267" y="2" width="267" height="12"/>
+                <textElement textAlignment="Center"/>
+                <textFieldExpression><![CDATA[$P{currentDateTime}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="Label" x="534" y="2" width="238" height="12"/>
+                <textElement textAlignment="Right"/>
+                <textFieldExpression><![CDATA["Page " + $V{PAGE_NUMBER} + " of"]]></textFieldExpression>
+            </textField>
+            <textField evaluationTime="Report">
+                <reportElement style="Label" x="772" y="2" width="30" height="12"/>
+                <textFieldExpression><![CDATA[" " + $V{PAGE_NUMBER}]]></textFieldExpression>
+            </textField>
+        </band>
+    </pageFooter>
+
+    <summary>
+        <band height="150">
+            <textField>
+                <reportElement style="TotalText" x="0" y="2" width="442" height="18"></reportElement>
+                <textFieldExpression><![CDATA["Net Income"]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="TotalAmount" x="442" y="2" width="90" height="18">
+                    <printWhenExpression><![CDATA[$V{revenue_month_usd}.subtract($V{expense_month_usd}).subtract($V{tax_month_usd}) != null && ($V{revenue_month_usd}.subtract($V{expense_month_usd}).subtract($V{tax_month_usd})).signum() != 0]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$V{revenue_month_usd}.subtract($V{expense_month_usd}).subtract($V{tax_month_usd})]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="TotalAmount" x="442" y="2" width="90" height="18">
+                    <printWhenExpression><![CDATA[($V{revenue_month_usd}.subtract($V{expense_month_usd}).subtract($V{tax_month_usd}) == null || ($V{revenue_month_usd}.subtract($V{expense_month_usd}).subtract($V{tax_month_usd})).signum() == 0)]]></printWhenExpression>
+                </reportElement>
+                <text><![CDATA[-]]></text>
+            </staticText>
+            <textField>
+                <reportElement style="TotalAmount" x="532" y="2" width="90" height="18">
+                    <printWhenExpression><![CDATA[$V{revenue_month_khr}.subtract($V{expense_month_khr}).subtract($V{tax_month_khr}) != null && ($V{revenue_month_khr}.subtract($V{expense_month_khr}).subtract($V{tax_month_khr})).signum() != 0]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$V{revenue_month_khr}.subtract($V{expense_month_khr}).subtract($V{tax_month_khr})]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="TotalAmount" x="532" y="2" width="90" height="18">
+                    <printWhenExpression><![CDATA[($V{revenue_month_khr}.subtract($V{expense_month_khr}).subtract($V{tax_month_khr}) == null || ($V{revenue_month_khr}.subtract($V{expense_month_khr}).subtract($V{tax_month_khr})).signum() == 0)]]></printWhenExpression>
+                </reportElement>
+                <text><![CDATA[-]]></text>
+            </staticText>
+            <textField>
+                <reportElement style="TotalAmount" x="622" y="2" width="90" height="18">
+                    <printWhenExpression><![CDATA[$V{revenue_ytd_usd}.subtract($V{expense_ytd_usd}).subtract($V{tax_ytd_usd}) != null && ($V{revenue_ytd_usd}.subtract($V{expense_ytd_usd}).subtract($V{tax_ytd_usd})).signum() != 0]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$V{revenue_ytd_usd}.subtract($V{expense_ytd_usd}).subtract($V{tax_ytd_usd})]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="TotalAmount" x="622" y="2" width="90" height="18">
+                    <printWhenExpression><![CDATA[($V{revenue_ytd_usd}.subtract($V{expense_ytd_usd}).subtract($V{tax_ytd_usd}) == null || ($V{revenue_ytd_usd}.subtract($V{expense_ytd_usd}).subtract($V{tax_ytd_usd})).signum() == 0)]]></printWhenExpression>
+                </reportElement>
+                <text><![CDATA[-]]></text>
+            </staticText>
+            <textField>
+                <reportElement style="TotalAmount" x="712" y="2" width="90" height="18">
+                    <printWhenExpression><![CDATA[$V{revenue_ytd_khr}.subtract($V{expense_ytd_khr}).subtract($V{tax_ytd_khr}) != null && ($V{revenue_ytd_khr}.subtract($V{expense_ytd_khr}).subtract($V{tax_ytd_khr})).signum() != 0]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$V{revenue_ytd_khr}.subtract($V{expense_ytd_khr}).subtract($V{tax_ytd_khr})]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="TotalAmount" x="712" y="2" width="90" height="18">
+                    <printWhenExpression><![CDATA[($V{revenue_ytd_khr}.subtract($V{expense_ytd_khr}).subtract($V{tax_ytd_khr}) == null || ($V{revenue_ytd_khr}.subtract($V{expense_ytd_khr}).subtract($V{tax_ytd_khr})).signum() == 0)]]></printWhenExpression>
+                </reportElement>
+                <text><![CDATA[-]]></text>
+            </staticText>
+            <staticText>
+                <reportElement style="SignLabel" x="0" y="30" width="260" height="16"/>
+                <text><![CDATA[Prepared By:]]></text>
+            </staticText>
+            <line>
+                <reportElement x="0" y="90" width="200" height="1"/>
+                <graphicElement><pen lineWidth="0.5"/></graphicElement>
+            </line>
+            <textField>
+                <reportElement style="SignText" x="0" y="94" width="260" height="16"></reportElement>
+                <textFieldExpression><![CDATA["Name : " + $P{preparedByName}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="SignText" x="0" y="110" width="260" height="16"></reportElement>
+                <textFieldExpression><![CDATA["Title : " + $P{preparedByTitle}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="SignText" x="0" y="126" width="260" height="16"></reportElement>
+                <textFieldExpression><![CDATA["Date : " + new java.text.SimpleDateFormat("dd - MM - yyyy").format($P{endDate})]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="SignLabel" x="420" y="30" width="260" height="16"/>
+                <text><![CDATA[Approved By:]]></text>
+            </staticText>
+            <line>
+                <reportElement x="420" y="90" width="200" height="1"/>
+                <graphicElement><pen lineWidth="0.5"/></graphicElement>
+            </line>
+            <textField>
+                <reportElement style="SignText" x="420" y="94" width="260" height="16"></reportElement>
+                <textFieldExpression><![CDATA["Name : " + $P{approvedByName}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="SignText" x="420" y="110" width="260" height="16"></reportElement>
+                <textFieldExpression><![CDATA["Title : " + $P{approvedByTitle}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="SignText" x="420" y="126" width="260" height="16"></reportElement>
+                <textFieldExpression><![CDATA["Date : " + new java.text.SimpleDateFormat("dd - MM - yyyy").format($P{endDate})]]></textFieldExpression>
+            </textField>
+        </band>
+    </summary>
+
+    <noData>
+        <band height="40">
+            <staticText>
+                <reportElement x="0" y="0" width="802" height="40"/>
+                <textElement textAlignment="Center" verticalAlignment="Middle"><font size="11"/></textElement>
+                <text><![CDATA[No income or expense accounts in the chart of accounts.]]></text>
+            </staticText>
+        </band>
+    </noData>
+</jasperReport>

@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.accounting.rule.domain;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -31,6 +32,7 @@ import javax.persistence.FetchType;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
 import javax.persistence.OneToMany;
+import javax.persistence.OrderBy;
 import javax.persistence.Table;
 import javax.persistence.UniqueConstraint;
 import org.apache.commons.lang3.StringUtils;
@@ -75,6 +77,11 @@ public class AccountingRule extends AbstractPersistableCustom {
 
     @Column(name = "allow_multiple_debits", nullable = false)
     private boolean allowMultipleDebitEntries;
+
+    // LAZY: accountingTagRules is already an EAGER List, and Hibernate cannot eagerly fetch two bags at once.
+    @OneToMany(cascade = CascadeType.ALL, mappedBy = "accountingRule", orphanRemoval = true, fetch = FetchType.LAZY)
+    @OrderBy("lineOrder ASC")
+    private List<AccountingRuleLine> ruleLines = new ArrayList<>();
 
     protected AccountingRule() {}
 
@@ -259,6 +266,49 @@ public class AccountingRule extends AbstractPersistableCustom {
 
     public void removeOldTags(final List<AccountingTagRule> accountsToRemove) {
         this.accountingTagRules.removeAll(accountsToRemove);
+    }
+
+    public void removeTagsOfType(final JournalEntryType type) {
+        this.accountingTagRules.removeIf(tagRule -> tagRule.getAccountType().equals(type.getValue()));
+    }
+
+    public List<AccountingRuleLine> getRuleLinesByType(final JournalEntryType type) {
+        final List<AccountingRuleLine> lines = new ArrayList<>();
+        for (final AccountingRuleLine line : this.ruleLines) {
+            if (line.isType(type)) {
+                lines.add(line);
+            }
+        }
+        return lines;
+    }
+
+    public boolean hasRuleLines(final JournalEntryType type) {
+        return !getRuleLinesByType(type).isEmpty();
+    }
+
+    /**
+     * Removes this side's template lines. Orphan removal deletes them on the next flush; flush before adding replacement lines so
+     * the unique (rule, account, side) constraint is not hit by Hibernate's insert-before-delete ordering.
+     */
+    public boolean removeRuleLines(final JournalEntryType type) {
+        return this.ruleLines.removeIf(line -> line.isType(type));
+    }
+
+    public void addRuleLine(final GLAccount glAccount, final JournalEntryType type, final BigDecimal defaultAmount) {
+        final int lineOrder = getRuleLinesByType(type).size() + 1;
+        this.ruleLines.add(AccountingRuleLine.create(this, glAccount, type, defaultAmount, lineOrder));
+    }
+
+    /** Switches a side to template-lines mode: no single fixed account and no tags. */
+    public void clearSingleAccountAndTags(final JournalEntryType type) {
+        if (type.isDebitType()) {
+            this.accountToDebit = null;
+            this.allowMultipleDebitEntries = false;
+        } else {
+            this.accountToCredit = null;
+            this.allowMultipleCreditEntries = false;
+        }
+        removeTagsOfType(type);
     }
 
 }

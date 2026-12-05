@@ -45,8 +45,8 @@ docker compose up -d --wait --wait-timeout 900
 web=$(envval WEB_PORT 9002); api=$(envval API_PORT 8443)
 echo
 echo "Ready. Login: mifos / password (change it after first login)."
-echo "  This laptop : http://localhost:$web/?baseApiUrl=https://localhost:$api/fineract-provider/api/v1#"
-echo "                (first open https://localhost:$api/fineract-provider/actuator/health and accept the certificate)"
+echo "  This laptop : http://localhost:$web/   (no certificate prompt needed)"
+echo "  Do not add ?baseApiUrl=https://...:$api/ to the UI URL: it bypasses the proxy and needs the self-signed cert accepted."
 ips=$( { ip -4 -o addr show scope global 2>/dev/null | awk '{sub(/\/.*/, "", $4); print $4}'; } || true)
 [ -n "$ips" ] || ips=$(ifconfig 2>/dev/null | awk '/inet / && $2 != "127.0.0.1" {sub(/addr:/, "", $2); print $2}')
 for ip in $ips; do

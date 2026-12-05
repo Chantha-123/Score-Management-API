@@ -36,12 +36,14 @@ import org.apache.fineract.infrastructure.accountnumberformat.domain.AccountNumb
 import org.apache.fineract.infrastructure.accountnumberformat.domain.EntityAccountType;
 import org.apache.fineract.infrastructure.codes.domain.CodeValue;
 import org.apache.fineract.infrastructure.codes.domain.CodeValueRepositoryWrapper;
+import org.apache.fineract.infrastructure.codes.exception.CodeValueNotFoundException;
 import org.apache.fineract.infrastructure.configuration.data.GlobalConfigurationPropertyData;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.configuration.service.ConfigurationReadPlatformService;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResultBuilder;
+import org.apache.fineract.infrastructure.core.exception.GeneralPlatformDomainRuleException;
 import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.dataqueries.data.EntityTables;
@@ -269,12 +271,8 @@ public class ClientWritePlatformServiceJpaRepositoryImpl implements ClientWriteP
                         clientTypeId);
             }
 
-            CodeValue clientClassification = null;
             final Long clientClassificationId = command.longValueOfParameterNamed(ClientApiConstants.clientClassificationIdParamName);
-            if (clientClassificationId != null) {
-                clientClassification = this.codeValueRepository
-                        .findOneByCodeNameAndIdWithNotFoundDetection(ClientApiConstants.CLIENT_CLASSIFICATION, clientClassificationId);
-            }
+            final CodeValue clientClassification = resolveSubBusinessType(clientType, clientClassificationId);
 
             final Long savingsProductId = command.longValueOfParameterNamed(ClientApiConstants.savingsProductIdParamName);
             if (savingsProductId != null) {
@@ -307,6 +305,18 @@ public class ClientWritePlatformServiceJpaRepositoryImpl implements ClientWriteP
 
             final Client newClient = Client.createNew(currentUser, clientOffice, clientParentGroup, staff, savingsProductId, gender,
                     clientType, clientClassification, legalFormValue, village, birthVillage, command);
+            final Long educationId = command.longValueOfParameterNamed(ClientApiConstants.educationIdParamName);
+            if (educationId != null) {
+                newClient.updateEducation(
+                        this.codeValueRepository.findOneByCodeNameAndIdWithNotFoundDetection(ClientApiConstants.EDUCATION, educationId));
+            }
+            newClient.updateKhmerNames(command.stringValueOfParameterNamed(ClientApiConstants.firstnameKhParamName),
+                    command.stringValueOfParameterNamed(ClientApiConstants.lastnameKhParamName));
+            final Long maritalStatusId = command.longValueOfParameterNamed(ClientApiConstants.maritalStatusIdParamName);
+            if (maritalStatusId != null) {
+                newClient.updateMaritalStatus(this.codeValueRepository
+                        .findOneByCodeNameAndIdWithNotFoundDetection(ClientApiConstants.MARITAL_STATUS_CODE, maritalStatusId));
+            }
             this.clientRepository.saveAndFlush(newClient);
             boolean rollbackTransaction = false;
             if (newClient.isActive()) {
@@ -489,14 +499,17 @@ public class ClientWritePlatformServiceJpaRepositoryImpl implements ClientWriteP
                 clientForUpdate.updateClientType(newCodeVal);
             }
 
-            if (changes.containsKey(ClientApiConstants.clientClassificationIdParamName)) {
-                final Long newValue = command.longValueOfParameterNamed(ClientApiConstants.clientClassificationIdParamName);
-                CodeValue newCodeVal = null;
-                if (newValue != null) {
-                    newCodeVal = this.codeValueRepository
-                            .findOneByCodeNameAndIdWithNotFoundDetection(ClientApiConstants.CLIENT_CLASSIFICATION, newValue);
-                }
-                clientForUpdate.updateClientClassification(newCodeVal);
+            // Sub-Business Type must come from the code of the (possibly new) Business Type
+            if (changes.containsKey(ClientApiConstants.clientTypeIdParamName)
+                    || changes.containsKey(ClientApiConstants.clientClassificationIdParamName)) {
+                final Long subBusinessTypeId = changes.containsKey(ClientApiConstants.clientClassificationIdParamName)
+                        ? command.longValueOfParameterNamed(ClientApiConstants.clientClassificationIdParamName)
+                        : clientForUpdate.clientClassificationId();
+                final Long businessTypeId = clientForUpdate.clientTypeId();
+                final CodeValue businessType = businessTypeId != null
+                        ? this.codeValueRepository.findOneWithNotFoundDetection(businessTypeId)
+                        : null;
+                clientForUpdate.updateClientClassification(resolveSubBusinessType(businessType, subBusinessTypeId));
             }
 
             if (changes.containsKey(ClientApiConstants.villageIdParamName)) {
@@ -509,6 +522,21 @@ public class ClientWritePlatformServiceJpaRepositoryImpl implements ClientWriteP
                 final Long newValue = command.longValueOfParameterNamed(ClientApiConstants.birthVillageIdParamName);
                 clientForUpdate
                         .updateBirthVillage(newValue != null ? this.villageRepositoryWrapper.findOneWithNotFoundDetection(newValue) : null);
+            }
+
+            if (changes.containsKey(ClientApiConstants.educationIdParamName)) {
+                final Long newValue = command.longValueOfParameterNamed(ClientApiConstants.educationIdParamName);
+                clientForUpdate.updateEducation(newValue != null
+                        ? this.codeValueRepository.findOneByCodeNameAndIdWithNotFoundDetection(ClientApiConstants.EDUCATION, newValue)
+                        : null);
+            }
+
+            if (changes.containsKey(ClientApiConstants.maritalStatusIdParamName)) {
+                final Long newValue = command.longValueOfParameterNamed(ClientApiConstants.maritalStatusIdParamName);
+                clientForUpdate.updateMaritalStatus(newValue != null
+                        ? this.codeValueRepository.findOneByCodeNameAndIdWithNotFoundDetection(ClientApiConstants.MARITAL_STATUS_CODE,
+                                newValue)
+                        : null);
             }
 
             if (!changes.isEmpty()) {
@@ -822,6 +850,29 @@ public class ClientWritePlatformServiceJpaRepositoryImpl implements ClientWriteP
                 .withClientId(clientId) //
                 .with(actualChanges) //
                 .build();
+    }
+
+    /**
+     * Sub-Business Types of a Business Type value live in their own code, named "Sub-Business Type - &lt;Business Type
+     * value&gt;". A Sub-Business Type is accepted only from the code matching the selected Business Type.
+     */
+    private CodeValue resolveSubBusinessType(final CodeValue businessType, final Long subBusinessTypeId) {
+        if (subBusinessTypeId == null) {
+            return null;
+        }
+        if (businessType == null) {
+            throw new GeneralPlatformDomainRuleException("error.msg.client.sub.business.type.requires.business.type",
+                    "Sub-Business Type cannot be set without a Business Type", subBusinessTypeId);
+        }
+        final String codeName = ClientApiConstants.subBusinessTypeCodeName(businessType.label());
+        try {
+            return this.codeValueRepository.findOneByCodeNameAndIdWithNotFoundDetection(codeName, subBusinessTypeId);
+        } catch (final CodeValueNotFoundException e) {
+            throw new GeneralPlatformDomainRuleException(
+                    "error.msg.client.sub.business.type.not.in.business.type", "Sub-Business Type does not belong to Business Type `"
+                            + businessType.label() + "` (expected a value of code `" + codeName + "`)",
+                    subBusinessTypeId, businessType.getId());
+        }
     }
 
     /*

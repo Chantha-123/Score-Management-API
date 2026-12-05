@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements. See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership. The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.1.xsd">
+
+    <!-- Client Type / Client Classification are shown as Business Type / Sub-Business Type (values added by admins).
+         Existing ClientClassification values stay on clients; new Sub-Business Types go in the per-Business-Type codes. -->
+    <changeSet author="fineract" id="0049-rename-client-type-codes">
+        <update tableName="m_code">
+            <column name="code_name" value="Business Type"/>
+            <where>code_name = 'ClientType'</where>
+        </update>
+        <update tableName="m_code">
+            <column name="code_name" value="Sub-Business Type"/>
+            <where>code_name = 'ClientClassification'</where>
+        </update>
+    </changeSet>
+
+    <changeSet author="fineract" id="0049-business-type-code-ensure">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM m_code WHERE code_name = 'Business Type'</sqlCheck>
+        </preConditions>
+        <insert tableName="m_code">
+            <column name="code_name" value="Business Type"/>
+            <column name="is_system_defined" valueBoolean="true"/>
+        </insert>
+    </changeSet>
+
+    <!-- Client name in Khmer script -->
+    <changeSet author="fineract" id="0049-client-khmer-names">
+        <addColumn tableName="m_client">
+            <column name="firstname_kh" type="VARCHAR(100)"/>
+            <column name="lastname_kh" type="VARCHAR(100)"/>
+        </addColumn>
+    </changeSet>
+
+    <!-- Family member occupation (free text) and monthly income -->
+    <changeSet author="fineract" id="0049-family-member-occupation-income">
+        <addColumn tableName="m_family_members">
+            <column name="occupation" type="VARCHAR(100)"/>
+            <column name="income" type="DECIMAL(19, 6)"/>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

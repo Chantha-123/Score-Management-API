@@ -19,12 +19,14 @@
 
 package org.apache.fineract.portfolio.client.domain;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import javax.persistence.Column;
 import javax.persistence.Entity;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
 import javax.persistence.Table;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.codes.domain.CodeValue;
 import org.apache.fineract.infrastructure.core.domain.AbstractPersistableCustom;
 
@@ -75,6 +77,29 @@ public class ClientFamilyMembers extends AbstractPersistableCustom {
 
     @Column(name = "date_of_birth", nullable = true)
     private LocalDate dateOfBirth;
+
+    @Column(name = "occupation", length = 100, nullable = true)
+    private String occupation;
+
+    // monthly income
+    @Column(name = "income", scale = 6, precision = 19, nullable = true)
+    private BigDecimal income;
+
+    public String getOccupation() {
+        return this.occupation;
+    }
+
+    public void setOccupation(final String occupation) {
+        this.occupation = StringUtils.defaultIfBlank(StringUtils.trim(occupation), null);
+    }
+
+    public BigDecimal getIncome() {
+        return this.income;
+    }
+
+    public void setIncome(final BigDecimal income) {
+        this.income = income;
+    }
 
     private ClientFamilyMembers(final Client client, final String firstName, final String middleName, final String lastName,
             final String qualification, final String mobileNumber, final Long age, final Boolean isDependent, final CodeValue relationship,

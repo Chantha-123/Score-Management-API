@@ -236,6 +236,20 @@ public final class ClientDataValidator {
                     .longGreaterThanZero();
         }
 
+        if (this.fromApiJsonHelper.parameterExists(ClientApiConstants.educationIdParamName, element)) {
+            final Long educationId = this.fromApiJsonHelper.extractLongNamed(ClientApiConstants.educationIdParamName, element);
+            baseDataValidator.reset().parameter(ClientApiConstants.educationIdParamName).value(educationId).ignoreIfNull()
+                    .longGreaterThanZero();
+        }
+
+        if (this.fromApiJsonHelper.parameterExists(ClientApiConstants.maritalStatusIdParamName, element)) {
+            final Long maritalStatusId = this.fromApiJsonHelper.extractLongNamed(ClientApiConstants.maritalStatusIdParamName, element);
+            baseDataValidator.reset().parameter(ClientApiConstants.maritalStatusIdParamName).value(maritalStatusId).ignoreIfNull()
+                    .longGreaterThanZero();
+        }
+
+        validateKhmerNames(element, baseDataValidator);
+
         if (this.configurationReadPlatformService.retrieveGlobalConfiguration("Enable-Address").isEnabled()) {
             final JsonArray address = this.fromApiJsonHelper.extractJsonArrayNamed(ClientApiConstants.address, element);
             baseDataValidator.reset().parameter(ClientApiConstants.address).value(address).notNull().jsonArrayNotEmpty();
@@ -288,6 +302,15 @@ public final class ClientDataValidator {
         }
 
         return dataValidationErrors;
+    }
+
+    private void validateKhmerNames(final JsonElement element, final DataValidatorBuilder baseDataValidator) {
+        for (final String paramName : Arrays.asList(ClientApiConstants.firstnameKhParamName, ClientApiConstants.lastnameKhParamName)) {
+            if (this.fromApiJsonHelper.parameterExists(paramName, element)) {
+                final String value = this.fromApiJsonHelper.extractStringNamed(paramName, element);
+                baseDataValidator.reset().parameter(paramName).value(value).ignoreIfNull().notExceedingLengthOf(100);
+            }
+        }
     }
 
     private void validateIndividualNamePartsCannotBeUsedWithFullname(final JsonElement element,
@@ -537,6 +560,26 @@ public final class ClientDataValidator {
             baseDataValidator.reset().parameter(ClientApiConstants.birthVillageIdParamName).value(birthVillageId).ignoreIfNull()
                     .longGreaterThanZero();
         }
+
+        if (this.fromApiJsonHelper.parameterExists(ClientApiConstants.educationIdParamName, element)) {
+            atLeastOneParameterPassedForUpdate = true;
+            final Long educationId = this.fromApiJsonHelper.extractLongNamed(ClientApiConstants.educationIdParamName, element);
+            baseDataValidator.reset().parameter(ClientApiConstants.educationIdParamName).value(educationId).ignoreIfNull()
+                    .longGreaterThanZero();
+        }
+
+        if (this.fromApiJsonHelper.parameterExists(ClientApiConstants.maritalStatusIdParamName, element)) {
+            atLeastOneParameterPassedForUpdate = true;
+            final Long maritalStatusId = this.fromApiJsonHelper.extractLongNamed(ClientApiConstants.maritalStatusIdParamName, element);
+            baseDataValidator.reset().parameter(ClientApiConstants.maritalStatusIdParamName).value(maritalStatusId).ignoreIfNull()
+                    .longGreaterThanZero();
+        }
+
+        if (this.fromApiJsonHelper.parameterExists(ClientApiConstants.firstnameKhParamName, element)
+                || this.fromApiJsonHelper.parameterExists(ClientApiConstants.lastnameKhParamName, element)) {
+            atLeastOneParameterPassedForUpdate = true;
+        }
+        validateKhmerNames(element, baseDataValidator);
 
         Map<String, Object> parameterUpdateStatusDetails = getParameterUpdateStatusAndDataValidationErrorsForUpdateOnClientNonPerson(
                 element.getAsJsonObject().get(ClientApiConstants.clientNonPersonDetailsParamName));

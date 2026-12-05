@@ -22,6 +22,7 @@ import java.io.Serializable;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.builder.CompareToBuilder;
@@ -97,6 +98,8 @@ public final class ClientData implements Comparable<ClientData>, Serializable {
     private final Collection<CodeValueData> genderOptions;
     private final Collection<CodeValueData> clientTypeOptions;
     private final Collection<CodeValueData> clientClassificationOptions;
+    // Business Type value id -> values of its "Sub-Business Type - <Business Type value>" code (template only)
+    private Map<Long, Collection<CodeValueData>> subBusinessTypeOptions;
     private final Collection<CodeValueData> clientNonPersonConstitutionOptions;
     private final Collection<CodeValueData> clientNonPersonMainBusinessLineOptions;
     private final List<EnumOptionData> clientLegalFormOptions;
@@ -114,6 +117,13 @@ public final class ClientData implements Comparable<ClientData>, Serializable {
     private final String villageNameEng;
     private final Long birthVillageId;
     private final String birthVillageNameEng;
+
+    private final CodeValueData education;
+    private final Collection<CodeValueData> educationOptions;
+    private final CodeValueData maritalStatus;
+    private final Collection<CodeValueData> maritalStatusOptions;
+    private final String firstnameKh;
+    private final String lastnameKh;
 
     // import fields
     private transient Integer rowIndex;
@@ -200,6 +210,12 @@ public final class ClientData implements Comparable<ClientData>, Serializable {
         this.villageNameEng = null;
         this.birthVillageId = null;
         this.birthVillageNameEng = null;
+        this.education = null;
+        this.educationOptions = null;
+        this.maritalStatus = null;
+        this.maritalStatusOptions = null;
+        this.firstnameKh = null;
+        this.lastnameKh = null;
         this.id = clientId;
     }
 
@@ -283,6 +299,12 @@ public final class ClientData implements Comparable<ClientData>, Serializable {
         this.villageNameEng = null;
         this.birthVillageId = null;
         this.birthVillageNameEng = null;
+        this.education = null;
+        this.educationOptions = null;
+        this.maritalStatus = null;
+        this.maritalStatusOptions = null;
+        this.firstnameKh = null;
+        this.lastnameKh = null;
     }
 
     public Integer getRowIndex() {
@@ -308,7 +330,8 @@ public final class ClientData implements Comparable<ClientData>, Serializable {
             final Collection<CodeValueData> clientNonPersonConstitutionOptions,
             final Collection<CodeValueData> clientNonPersonMainBusinessLineOptions, final List<EnumOptionData> clientLegalFormOptions,
             final ClientFamilyMembersData familyMemberOptions, final Collection<AddressData> address, final Boolean isAddressEnabled,
-            final List<DatatableData> datatables) {
+            final List<DatatableData> datatables, final Collection<CodeValueData> educationOptions,
+            final Collection<CodeValueData> maritalStatusOptions) {
         final String accountNo = null;
         final EnumOptionData status = null;
         final CodeValueData subStatus = null;
@@ -347,61 +370,77 @@ public final class ClientData implements Comparable<ClientData>, Serializable {
                 savingsProductId, savingsProductName, savingsAccountId, savingAccountOptions, clientType, clientClassification,
                 clientTypeOptions, clientClassificationOptions, clientNonPersonConstitutionOptions, clientNonPersonMainBusinessLineOptions,
                 clientNonPersonDetails, clientLegalFormOptions, familyMemberOptions, legalForm, address, isAddressEnabled, datatables,
-                isStaff, clientCollateralManagements, null, null, null, null);
+                isStaff, clientCollateralManagements, null, null, null, null, null, educationOptions, null, maritalStatusOptions, null,
+                null);
 
+    }
+
+    public ClientData withSubBusinessTypeOptions(final Map<Long, Collection<CodeValueData>> subBusinessTypeOptions) {
+        this.subBusinessTypeOptions = subBusinessTypeOptions;
+        return this;
     }
 
     public static ClientData templateOnTop(final ClientData clientData, final ClientData templateData) {
         final Set<ClientCollateralManagementData> clientCollateralManagements = null;
-        return new ClientData(clientData.accountNo, clientData.status, clientData.subStatus, clientData.officeId, clientData.officeName,
-                clientData.transferToOfficeId, clientData.transferToOfficeName, clientData.id, clientData.firstname, clientData.middlename,
-                clientData.lastname, clientData.fullname, clientData.displayName, clientData.externalId, clientData.mobileNo,
-                clientData.emailAddress, clientData.dateOfBirth, clientData.gender, clientData.activationDate, clientData.imageId,
-                clientData.staffId, clientData.staffName, templateData.officeOptions, clientData.groups, templateData.staffOptions,
-                templateData.narrations, templateData.genderOptions, clientData.timeline, templateData.savingProductOptions,
-                clientData.savingsProductId, clientData.savingsProductName, clientData.savingsAccountId, clientData.savingAccountOptions,
-                clientData.clientType, clientData.clientClassification, templateData.clientTypeOptions,
+        final ClientData data = new ClientData(clientData.accountNo, clientData.status, clientData.subStatus, clientData.officeId,
+                clientData.officeName, clientData.transferToOfficeId, clientData.transferToOfficeName, clientData.id, clientData.firstname,
+                clientData.middlename, clientData.lastname, clientData.fullname, clientData.displayName, clientData.externalId,
+                clientData.mobileNo, clientData.emailAddress, clientData.dateOfBirth, clientData.gender, clientData.activationDate,
+                clientData.imageId, clientData.staffId, clientData.staffName, templateData.officeOptions, clientData.groups,
+                templateData.staffOptions, templateData.narrations, templateData.genderOptions, clientData.timeline,
+                templateData.savingProductOptions, clientData.savingsProductId, clientData.savingsProductName, clientData.savingsAccountId,
+                clientData.savingAccountOptions, clientData.clientType, clientData.clientClassification, templateData.clientTypeOptions,
                 templateData.clientClassificationOptions, templateData.clientNonPersonConstitutionOptions,
                 templateData.clientNonPersonMainBusinessLineOptions, clientData.clientNonPersonDetails, templateData.clientLegalFormOptions,
                 templateData.familyMemberOptions, clientData.legalForm, clientData.address, clientData.isAddressEnabled, null,
                 clientData.isStaff, clientCollateralManagements, clientData.villageId, clientData.villageNameEng, clientData.birthVillageId,
-                clientData.birthVillageNameEng);
+                clientData.birthVillageNameEng, clientData.education, templateData.educationOptions, clientData.maritalStatus,
+                templateData.maritalStatusOptions, clientData.firstnameKh, clientData.lastnameKh);
+        data.subBusinessTypeOptions = templateData.subBusinessTypeOptions;
+        return data;
 
     }
 
     public static ClientData templateWithSavingAccountOptions(final ClientData clientData,
             final Collection<SavingsAccountData> savingAccountOptions) {
         final Set<ClientCollateralManagementData> clientCollateralManagements = null;
-        return new ClientData(clientData.accountNo, clientData.status, clientData.subStatus, clientData.officeId, clientData.officeName,
-                clientData.transferToOfficeId, clientData.transferToOfficeName, clientData.id, clientData.firstname, clientData.middlename,
-                clientData.lastname, clientData.fullname, clientData.displayName, clientData.externalId, clientData.mobileNo,
-                clientData.emailAddress, clientData.dateOfBirth, clientData.gender, clientData.activationDate, clientData.imageId,
-                clientData.staffId, clientData.staffName, clientData.officeOptions, clientData.groups, clientData.staffOptions,
-                clientData.narrations, clientData.genderOptions, clientData.timeline, clientData.savingProductOptions,
-                clientData.savingsProductId, clientData.savingsProductName, clientData.savingsAccountId, savingAccountOptions,
-                clientData.clientType, clientData.clientClassification, clientData.clientTypeOptions,
+        final ClientData data = new ClientData(clientData.accountNo, clientData.status, clientData.subStatus, clientData.officeId,
+                clientData.officeName, clientData.transferToOfficeId, clientData.transferToOfficeName, clientData.id, clientData.firstname,
+                clientData.middlename, clientData.lastname, clientData.fullname, clientData.displayName, clientData.externalId,
+                clientData.mobileNo, clientData.emailAddress, clientData.dateOfBirth, clientData.gender, clientData.activationDate,
+                clientData.imageId, clientData.staffId, clientData.staffName, clientData.officeOptions, clientData.groups,
+                clientData.staffOptions, clientData.narrations, clientData.genderOptions, clientData.timeline,
+                clientData.savingProductOptions, clientData.savingsProductId, clientData.savingsProductName, clientData.savingsAccountId,
+                savingAccountOptions, clientData.clientType, clientData.clientClassification, clientData.clientTypeOptions,
                 clientData.clientClassificationOptions, clientData.clientNonPersonConstitutionOptions,
                 clientData.clientNonPersonMainBusinessLineOptions, clientData.clientNonPersonDetails, clientData.clientLegalFormOptions,
                 clientData.familyMemberOptions, clientData.legalForm, clientData.address, clientData.isAddressEnabled, null,
                 clientData.isStaff, clientCollateralManagements, clientData.villageId, clientData.villageNameEng, clientData.birthVillageId,
-                clientData.birthVillageNameEng);
+                clientData.birthVillageNameEng, clientData.education, clientData.educationOptions, clientData.maritalStatus,
+                clientData.maritalStatusOptions, clientData.firstnameKh, clientData.lastnameKh);
+        data.subBusinessTypeOptions = clientData.subBusinessTypeOptions;
+        return data;
 
     }
 
     public static ClientData setParentGroups(final ClientData clientData, final Collection<GroupGeneralData> parentGroups,
             final Set<ClientCollateralManagementData> clientCollateralManagements) {
-        return new ClientData(clientData.accountNo, clientData.status, clientData.subStatus, clientData.officeId, clientData.officeName,
-                clientData.transferToOfficeId, clientData.transferToOfficeName, clientData.id, clientData.firstname, clientData.middlename,
-                clientData.lastname, clientData.fullname, clientData.displayName, clientData.externalId, clientData.mobileNo,
-                clientData.emailAddress, clientData.dateOfBirth, clientData.gender, clientData.activationDate, clientData.imageId,
-                clientData.staffId, clientData.staffName, clientData.officeOptions, parentGroups, clientData.staffOptions, null, null,
-                clientData.timeline, clientData.savingProductOptions, clientData.savingsProductId, clientData.savingsProductName,
-                clientData.savingsAccountId, clientData.savingAccountOptions, clientData.clientType, clientData.clientClassification,
-                clientData.clientTypeOptions, clientData.clientClassificationOptions, clientData.clientNonPersonConstitutionOptions,
-                clientData.clientNonPersonMainBusinessLineOptions, clientData.clientNonPersonDetails, clientData.clientLegalFormOptions,
-                clientData.familyMemberOptions, clientData.legalForm, clientData.address, clientData.isAddressEnabled, null,
-                clientData.isStaff, clientCollateralManagements, clientData.villageId, clientData.villageNameEng, clientData.birthVillageId,
-                clientData.birthVillageNameEng);
+        final ClientData data = new ClientData(clientData.accountNo, clientData.status, clientData.subStatus, clientData.officeId,
+                clientData.officeName, clientData.transferToOfficeId, clientData.transferToOfficeName, clientData.id, clientData.firstname,
+                clientData.middlename, clientData.lastname, clientData.fullname, clientData.displayName, clientData.externalId,
+                clientData.mobileNo, clientData.emailAddress, clientData.dateOfBirth, clientData.gender, clientData.activationDate,
+                clientData.imageId, clientData.staffId, clientData.staffName, clientData.officeOptions, parentGroups,
+                clientData.staffOptions, null, null, clientData.timeline, clientData.savingProductOptions, clientData.savingsProductId,
+                clientData.savingsProductName, clientData.savingsAccountId, clientData.savingAccountOptions, clientData.clientType,
+                clientData.clientClassification, clientData.clientTypeOptions, clientData.clientClassificationOptions,
+                clientData.clientNonPersonConstitutionOptions, clientData.clientNonPersonMainBusinessLineOptions,
+                clientData.clientNonPersonDetails, clientData.clientLegalFormOptions, clientData.familyMemberOptions, clientData.legalForm,
+                clientData.address, clientData.isAddressEnabled, null, clientData.isStaff, clientCollateralManagements,
+                clientData.villageId, clientData.villageNameEng, clientData.birthVillageId, clientData.birthVillageNameEng,
+                clientData.education, clientData.educationOptions, clientData.maritalStatus, clientData.maritalStatusOptions,
+                clientData.firstnameKh, clientData.lastnameKh);
+        data.subBusinessTypeOptions = clientData.subBusinessTypeOptions;
+        return data;
 
     }
 
@@ -450,7 +489,7 @@ public final class ClientData implements Comparable<ClientData>, Serializable {
                 savingProductOptions, savingsProductId, savingsProductName, savingsAccountId, savingAccountOptions, clientType,
                 clientClassification, clientTypeOptions, clientClassificationOptions, clientNonPersonConstitutionOptions,
                 clientNonPersonMainBusinessLineOptions, clientNonPerson, clientLegalFormOptions, familyMemberOptions, legalForm, null, null,
-                null, isStaff, clientCollateralManagements, null, null, null, null);
+                null, isStaff, clientCollateralManagements, null, null, null, null, null, null, null, null, null, null);
     }
 
     public static ClientData lookup(final Long id, final String displayName, final Long officeId, final String officeName) {
@@ -501,7 +540,7 @@ public final class ClientData implements Comparable<ClientData>, Serializable {
                 savingProductOptions, savingsProductId, savingsProductName, savingsAccountId, savingAccountOptions, clientType,
                 clientClassification, clientTypeOptions, clientClassificationOptions, clientNonPersonConstitutionOptions,
                 clientNonPersonMainBusinessLineOptions, clientNonPerson, clientLegalFormOptions, familyMemberOptions, legalForm, null, null,
-                null, isStaff, clientCollateralManagements, null, null, null, null);
+                null, isStaff, clientCollateralManagements, null, null, null, null, null, null, null, null, null, null);
 
     }
 
@@ -519,7 +558,8 @@ public final class ClientData implements Comparable<ClientData>, Serializable {
             final ClientTimelineData timeline, final Long savingsProductId, final String savingsProductName, final Long savingsAccountId,
             final CodeValueData clientType, final CodeValueData clientClassification, final EnumOptionData legalForm,
             final ClientNonPersonData clientNonPerson, final Boolean isStaff, final Long villageId, final String villageNameEng,
-            final Long birthVillageId, final String birthVillageNameEng) {
+            final Long birthVillageId, final String birthVillageNameEng, final CodeValueData education, final CodeValueData maritalStatus,
+            final String firstnameKh, final String lastnameKh) {
 
         final Collection<OfficeData> allowedOffices = null;
         final Collection<GroupGeneralData> groups = null;
@@ -540,7 +580,7 @@ public final class ClientData implements Comparable<ClientData>, Serializable {
                 savingProductOptions, savingsProductId, savingsProductName, savingsAccountId, null, clientType, clientClassification,
                 clientTypeOptions, clientClassificationOptions, clientNonPersonConstitutionOptions, clientNonPersonMainBusinessLineOptions,
                 clientNonPerson, clientLegalFormOptions, familyMemberOptions, legalForm, null, null, null, isStaff, null, villageId,
-                villageNameEng, birthVillageId, birthVillageNameEng);
+                villageNameEng, birthVillageId, birthVillageNameEng, education, null, maritalStatus, null, firstnameKh, lastnameKh);
 
     }
 
@@ -561,7 +601,9 @@ public final class ClientData implements Comparable<ClientData>, Serializable {
             final EnumOptionData legalForm, final Collection<AddressData> address, final Boolean isAddressEnabled,
             final List<DatatableData> datatables, final Boolean isStaff,
             final Set<ClientCollateralManagementData> clientCollateralManagements, final Long villageId, final String villageNameEng,
-            final Long birthVillageId, final String birthVillageNameEng) {
+            final Long birthVillageId, final String birthVillageNameEng, final CodeValueData education,
+            final Collection<CodeValueData> educationOptions, final CodeValueData maritalStatus,
+            final Collection<CodeValueData> maritalStatusOptions, final String firstnameKh, final String lastnameKh) {
         this.accountNo = accountNo;
         this.status = status;
         if (status != null) {
@@ -632,6 +674,12 @@ public final class ClientData implements Comparable<ClientData>, Serializable {
         this.villageNameEng = villageNameEng;
         this.birthVillageId = birthVillageId;
         this.birthVillageNameEng = birthVillageNameEng;
+        this.education = education;
+        this.educationOptions = educationOptions;
+        this.maritalStatus = maritalStatus;
+        this.maritalStatusOptions = maritalStatusOptions;
+        this.firstnameKh = StringUtils.defaultIfEmpty(firstnameKh, null);
+        this.lastnameKh = StringUtils.defaultIfEmpty(lastnameKh, null);
     }
 
     public Long id() {

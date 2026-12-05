@@ -120,6 +120,8 @@ public class ClientFamilyMembersWritePlatformServiceImpl implements ClientFamily
 
         ClientFamilyMembers clientFamilyMembers = ClientFamilyMembers.fromJson(client, firstName, middleName, lastName, qualification,
                 mobileNumber, age, isDependent, relationship, maritalStatus, gender, dateOfBirth, profession);
+        clientFamilyMembers.setOccupation(command.stringValueOfParameterNamed("occupation"));
+        clientFamilyMembers.setIncome(ClientFamilyMemberCommandFromApiJsonDeserializer.incomeOf(command.parsedJson()));
 
         this.clientFamilyRepository.saveAndFlush(clientFamilyMembers);
 
@@ -233,6 +235,10 @@ public class ClientFamilyMembersWritePlatformServiceImpl implements ClientFamily
 
             familyMember = ClientFamilyMembers.fromJson(client, firstName, middleName, lastName, qualification, mobileNumber, age,
                     isDependent, relationship, maritalStatus, gender, dateOfBirth, profession);
+            familyMember.setOccupation(
+                    member.get("occupation") != null && !member.get("occupation").isJsonNull() ? member.get("occupation").getAsString()
+                            : null);
+            familyMember.setIncome(ClientFamilyMemberCommandFromApiJsonDeserializer.incomeOf(member));
 
             this.clientFamilyRepository.saveAndFlush(familyMember);
 
@@ -318,22 +324,31 @@ public class ClientFamilyMembersWritePlatformServiceImpl implements ClientFamily
             clientFamilyMember.setRelationship(relationship);
         }
 
-        if (command.longValueOfParameterNamed("maritalStatusId") != 0) {
+        // null-safe: the reworked family member form no longer sends maritalStatusId / professionId / genderId
+        if (command.longValueOfParameterNamed("maritalStatusId") != null && command.longValueOfParameterNamed("maritalStatusId") != 0) {
             maritalStatusId = command.longValueOfParameterNamed("maritalStatusId");
             maritalStatus = this.codeValueRepository.getReferenceById(maritalStatusId);
             clientFamilyMember.setMaritalStatus(maritalStatus);
         }
 
-        if (command.longValueOfParameterNamed("genderId") != 0) {
+        if (command.longValueOfParameterNamed("genderId") != null && command.longValueOfParameterNamed("genderId") != 0) {
             genderId = command.longValueOfParameterNamed("genderId");
             gender = this.codeValueRepository.getReferenceById(genderId);
             clientFamilyMember.setGender(gender);
         }
 
-        if (command.longValueOfParameterNamed("professionId") != 0) {
+        if (command.longValueOfParameterNamed("professionId") != null && command.longValueOfParameterNamed("professionId") != 0) {
             professionId = command.longValueOfParameterNamed("professionId");
             profession = this.codeValueRepository.getReferenceById(professionId);
             clientFamilyMember.setProfession(profession);
+        }
+
+        if (command.parameterExists("occupation")) {
+            clientFamilyMember.setOccupation(command.stringValueOfParameterNamed("occupation"));
+        }
+
+        if (command.parameterExists("income")) {
+            clientFamilyMember.setIncome(ClientFamilyMemberCommandFromApiJsonDeserializer.incomeOf(command.parsedJson()));
         }
 
         if (command.localDateValueOfParameterNamed("dateOfBirth") != null) {

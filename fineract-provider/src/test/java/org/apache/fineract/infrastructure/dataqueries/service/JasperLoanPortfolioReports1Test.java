@@ -62,7 +62,7 @@ class JasperLoanPortfolioReports1Test {
             "active-loans-in-last-installment-pentaho", "active-loans-in-last-installment-summary-pentaho",
             "active-loans-passed-final-maturity-pentaho", "active-loans-passed-final-maturity-summary-pentaho", "aging-detail-pentaho",
             "aging-summary-arrears-in-weeks-pentaho", "aging-summary-arrears-in-months-pentaho", "client-listing-pentaho",
-            "client-loans-listing-pentaho", "expected-payments-by-date-basic-pentaho" })
+            "client-loans-listing-pentaho", "expected-payments-by-date-basic-pentaho", "loan-collection" })
     void templateCompilesFillsAndExports(final String slug) throws Exception {
         final JasperReport template = compile(slug);
         assertEquals(slug, template.getName(), "jasperReport name must equal the file slug");
@@ -130,6 +130,26 @@ class JasperLoanPortfolioReports1Test {
 
         final String csv = csv(fill(template, List.of(onSchedule, week3), Map.of()));
         assertTrue(csv.contains("Total USD,6,\"2,001.00\""), csv);
+    }
+
+    @Test
+    void loanCollectionSubtotalsEachOfficeAndCurrencyWithoutGrandTotal() throws Exception {
+        final JasperReport template = compile("loan-collection");
+        final String csv = csv(fill(template, List.of(row(template, 1), row(template, 1), row(template, 2)), Map.of()));
+
+        // 6 summed columns (principal, interest, fees, penalty, overpaid, total) in the USD subtotal
+        assertEquals(6, count(csv, "2,001.00"), csv);
+        assertTrue(csv.contains("Subtotal Head Office (US$), 2 payments"), csv);
+        assertTrue(csv.contains("Total, 3 payments"), csv);
+        assertTrue(csv.contains("សុខ ដារ៉ា"), "Khmer client names survive the export");
+    }
+
+    @Test
+    void expectedPaymentsSubtractsPaidWaivedAndWrittenOffSeparately() throws Exception {
+        final String sql = compile("expected-payments-by-date-basic-pentaho").getQuery().getText();
+        assertFalse(Pattern.compile("COALESCE\\(mr\\.\\w+_completed_derived, mr\\.").matcher(sql).find(),
+                "COALESCE(paid, waived) drops the waiver when an installment is partly paid");
+        assertTrue(sql.contains("- COALESCE(mr.interest_waived_derived, 0)"), sql);
     }
 
     private static boolean hasAmountField(final JasperReport template) {

@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements. See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership. The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.1.xsd">
+
+    <!-- Loan Collection: loan payments received in a period, one row per transaction; runs from reports/loan-collection.jrxml -->
+    <changeSet author="fineract" id="1">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM stretchy_report WHERE report_name = 'Loan Collection'</sqlCheck>
+        </preConditions>
+        <insert tableName="stretchy_report">
+            <column name="report_name" value="Loan Collection"/>
+            <column name="report_type" value="Jasper"/>
+            <column name="report_category" value="Loan"/>
+            <column name="description" value="Loan payments received in a period (repayments, recoveries, charge payments; reversals excluded) by office and currency (R_officeId, R_loanOfficerId, R_startDate, R_endDate)"/>
+            <column name="core_report" valueBoolean="false"/>
+            <column name="use_report" valueBoolean="true"/>
+            <column name="self_service_user_report" valueBoolean="false"/>
+        </insert>
+    </changeSet>
+
+    <changeSet author="fineract" id="2">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM m_permission WHERE code = 'READ_Loan Collection'</sqlCheck>
+        </preConditions>
+        <insert tableName="m_permission">
+            <column name="grouping" value="report"/>
+            <column name="code" value="READ_Loan Collection"/>
+            <column name="entity_name" value="Loan Collection"/>
+            <column name="action_name" value="READ"/>
+            <column name="can_maker_checker" valueBoolean="false"/>
+        </insert>
+    </changeSet>
+
+    <!-- The template reads the parameter_variable of each linked stretchy_parameter: officeId, loanOfficerId, startDate, endDate -->
+    <changeSet author="fineract" id="3">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM stretchy_report_parameter rp JOIN stretchy_report r ON r.id = rp.report_id JOIN stretchy_parameter p ON p.id = rp.parameter_id WHERE r.report_name = 'Loan Collection' AND p.parameter_name = 'OfficeIdSelectOne'</sqlCheck>
+            <sqlCheck expectedResult="1">SELECT COUNT(*) FROM stretchy_report WHERE report_name = 'Loan Collection'</sqlCheck>
+            <sqlCheck expectedResult="1">SELECT COUNT(*) FROM stretchy_parameter WHERE parameter_name = 'OfficeIdSelectOne'</sqlCheck>
+        </preConditions>
+        <insert tableName="stretchy_report_parameter">
+            <column name="report_id" valueComputed="(SELECT id FROM stretchy_report WHERE report_name = 'Loan Collection')"/>
+            <column name="parameter_id" valueComputed="(SELECT id FROM stretchy_parameter WHERE parameter_name = 'OfficeIdSelectOne')"/>
+            <column name="report_parameter_name" value="officeId"/>
+        </insert>
+    </changeSet>
+    <changeSet author="fineract" id="4">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM stretchy_report_parameter rp JOIN stretchy_report r ON r.id = rp.report_id JOIN stretchy_parameter p ON p.id = rp.parameter_id WHERE r.report_name = 'Loan Collection' AND p.parameter_name = 'loanOfficerIdSelectAll'</sqlCheck>
+            <sqlCheck expectedResult="1">SELECT COUNT(*) FROM stretchy_report WHERE report_name = 'Loan Collection'</sqlCheck>
+            <sqlCheck expectedResult="1">SELECT COUNT(*) FROM stretchy_parameter WHERE parameter_name = 'loanOfficerIdSelectAll'</sqlCheck>
+        </preConditions>
+        <insert tableName="stretchy_report_parameter">
+            <column name="report_id" valueComputed="(SELECT id FROM stretchy_report WHERE report_name = 'Loan Collection')"/>
+            <column name="parameter_id" valueComputed="(SELECT id FROM stretchy_parameter WHERE parameter_name = 'loanOfficerIdSelectAll')"/>
+            <column name="report_parameter_name" value="loanOfficerId"/>
+        </insert>
+    </changeSet>
+    <changeSet author="fineract" id="5">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM stretchy_report_parameter rp JOIN stretchy_report r ON r.id = rp.report_id JOIN stretchy_parameter p ON p.id = rp.parameter_id WHERE r.report_name = 'Loan Collection' AND p.parameter_name = 'startDateSelect'</sqlCheck>
+            <sqlCheck expectedResult="1">SELECT COUNT(*) FROM stretchy_report WHERE report_name = 'Loan Collection'</sqlCheck>
+            <sqlCheck expectedResult="1">SELECT COUNT(*) FROM stretchy_parameter WHERE parameter_name = 'startDateSelect'</sqlCheck>
+        </preConditions>
+        <insert tableName="stretchy_report_parameter">
+            <column name="report_id" valueComputed="(SELECT id FROM stretchy_report WHERE report_name = 'Loan Collection')"/>
+            <column name="parameter_id" valueComputed="(SELECT id FROM stretchy_parameter WHERE parameter_name = 'startDateSelect')"/>
+            <column name="report_parameter_name" value="startDate"/>
+        </insert>
+    </changeSet>
+    <changeSet author="fineract" id="6">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM stretchy_report_parameter rp JOIN stretchy_report r ON r.id = rp.report_id JOIN stretchy_parameter p ON p.id = rp.parameter_id WHERE r.report_name = 'Loan Collection' AND p.parameter_name = 'endDateSelect'</sqlCheck>
+            <sqlCheck expectedResult="1">SELECT COUNT(*) FROM stretchy_report WHERE report_name = 'Loan Collection'</sqlCheck>
+            <sqlCheck expectedResult="1">SELECT COUNT(*) FROM stretchy_parameter WHERE parameter_name = 'endDateSelect'</sqlCheck>
+        </preConditions>
+        <insert tableName="stretchy_report_parameter">
+            <column name="report_id" valueComputed="(SELECT id FROM stretchy_report WHERE report_name = 'Loan Collection')"/>
+            <column name="parameter_id" valueComputed="(SELECT id FROM stretchy_parameter WHERE parameter_name = 'endDateSelect')"/>
+            <column name="report_parameter_name" value="endDate"/>
+        </insert>
+    </changeSet>
+
+    <!-- Table report "Expected Payments By Date - Basic": paid, waived and written-off amounts are each stored as NULL when
+         zero, so every one is subtracted on its own (COALESCE(paid, waived) ignored the waiver on a partly paid installment).
+         Same fix as reports/expected-payments-by-date-basic-pentaho.jrxml. Written in SQL that runs on MariaDB/MySQL and
+         PostgreSQL: COALESCE, double-quoted aliases, numeric loanOfficerId. -->
+    <changeSet author="fineract" id="7">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="1">SELECT COUNT(*) FROM stretchy_report WHERE report_name = 'Expected Payments By Date - Basic' AND report_type = 'Table'</sqlCheck>
+        </preConditions>
+        <update tableName="stretchy_report">
+            <column name="report_sql"><![CDATA[SELECT ounder.name AS "Office",
+       COALESCE(ms.display_name, '-') AS "Loan Officer",
+       mc.account_no AS "Client Account Number",
+       mc.display_name AS "Name",
+       mp.name AS "Product",
+       ml.account_no AS "Loan Account Number",
+       mr.duedate AS "Due Date",
+       mr.installment AS "Installment",
+       COALESCE(cu.display_symbol, ml.currency_code) AS "Currency",
+       COALESCE(mr.principal_amount, 0) - COALESCE(mr.principal_completed_derived, 0) - COALESCE(mr.principal_writtenoff_derived, 0) AS "Principal Due",
+       COALESCE(mr.interest_amount, 0) - COALESCE(mr.interest_completed_derived, 0) - COALESCE(mr.interest_waived_derived, 0) - COALESCE(mr.interest_writtenoff_derived, 0) AS "Interest Due",
+       COALESCE(mr.fee_charges_amount, 0) - COALESCE(mr.fee_charges_completed_derived, 0) - COALESCE(mr.fee_charges_waived_derived, 0) - COALESCE(mr.fee_charges_writtenoff_derived, 0) AS "Fees Due",
+       COALESCE(mr.penalty_charges_amount, 0) - COALESCE(mr.penalty_charges_completed_derived, 0) - COALESCE(mr.penalty_charges_waived_derived, 0) - COALESCE(mr.penalty_charges_writtenoff_derived, 0) AS "Penalty Due",
+       COALESCE(mr.principal_amount, 0) - COALESCE(mr.principal_completed_derived, 0) - COALESCE(mr.principal_writtenoff_derived, 0)
+         + COALESCE(mr.interest_amount, 0) - COALESCE(mr.interest_completed_derived, 0) - COALESCE(mr.interest_waived_derived, 0) - COALESCE(mr.interest_writtenoff_derived, 0)
+         + COALESCE(mr.fee_charges_amount, 0) - COALESCE(mr.fee_charges_completed_derived, 0) - COALESCE(mr.fee_charges_waived_derived, 0) - COALESCE(mr.fee_charges_writtenoff_derived, 0)
+         + COALESCE(mr.penalty_charges_amount, 0) - COALESCE(mr.penalty_charges_completed_derived, 0) - COALESCE(mr.penalty_charges_waived_derived, 0) - COALESCE(mr.penalty_charges_writtenoff_derived, 0) AS "Total Due",
+       mlaa.total_overdue_derived AS "Total Overdue"
+FROM m_office mo
+JOIN m_office ounder ON ounder.hierarchy LIKE CONCAT(mo.hierarchy, '%')
+                    AND ounder.hierarchy LIKE CONCAT('${currentUserHierarchy}', '%')
+LEFT JOIN m_client mc ON mc.office_id = ounder.id
+LEFT JOIN m_loan ml ON ml.client_id = mc.id AND ml.loan_status_id = 300
+LEFT JOIN m_loan_arrears_aging mlaa ON mlaa.loan_id = ml.id
+LEFT JOIN m_loan_repayment_schedule mr ON mr.loan_id = ml.id AND mr.completed_derived = FALSE
+LEFT JOIN m_product_loan mp ON mp.id = ml.product_id
+LEFT JOIN m_staff ms ON ms.id = ml.loan_officer_id
+LEFT JOIN m_currency cu ON cu.code = ml.currency_code
+WHERE mo.id = ${officeId}
+  AND (COALESCE(ml.loan_officer_id, -10) = ${loanOfficerId} OR -1 = ${loanOfficerId})
+  AND mr.duedate BETWEEN '${startDate}' AND '${endDate}'
+ORDER BY ounder.id, mr.duedate, ml.account_no]]></column>
+            <where>report_name = 'Expected Payments By Date - Basic' AND report_type = 'Table'</where>
+        </update>
+    </changeSet>
+</databaseChangeLog>

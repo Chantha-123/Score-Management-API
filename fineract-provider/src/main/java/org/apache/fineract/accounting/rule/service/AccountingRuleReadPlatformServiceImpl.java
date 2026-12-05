@@ -31,6 +31,7 @@ import org.apache.fineract.accounting.glaccount.data.GLAccountDataForLookup;
 import org.apache.fineract.accounting.glaccount.service.GLAccountReadPlatformService;
 import org.apache.fineract.accounting.journalentry.domain.JournalEntryType;
 import org.apache.fineract.accounting.rule.data.AccountingRuleData;
+import org.apache.fineract.accounting.rule.data.AccountingRuleLineData;
 import org.apache.fineract.accounting.rule.data.AccountingTagRuleData;
 import org.apache.fineract.accounting.rule.exception.AccountingRuleNotFoundException;
 import org.apache.fineract.infrastructure.codes.data.CodeValueData;
@@ -100,10 +101,13 @@ public class AccountingRuleReadPlatformServiceImpl implements AccountingRuleRead
                     final String debitAccountGLCode = rs.getString("debitAccountGLCode");
                     final String creditAccountGLCode = rs.getString("creditAccountGLCode");
 
-                    final List<AccountingTagRuleData> creditTags;
-                    final List<AccountingTagRuleData> debitTags;
-                    final List<GLAccountDataForLookup> creditAccounts;
-                    final List<GLAccountDataForLookup> debitAccounts;
+                    List<AccountingTagRuleData> creditTags;
+                    List<AccountingTagRuleData> debitTags;
+                    List<GLAccountDataForLookup> creditAccounts;
+                    List<GLAccountDataForLookup> debitAccounts;
+
+                    final List<AccountingRuleLineData> debitLines = getRuleLines(id, JournalEntryType.DEBIT.getValue());
+                    final List<AccountingRuleLineData> creditLines = getRuleLines(id, JournalEntryType.CREDIT.getValue());
 
                     if (accountToCreditId == null) {
                         creditTags = !this.isAssociationParametersExists ? getCreditOrDebitTags(id, JournalEntryType.CREDIT.getValue())
@@ -129,13 +133,42 @@ public class AccountingRuleReadPlatformServiceImpl implements AccountingRuleRead
                                 debitAccountGLCode);
                         debitAccounts = new ArrayList<>(Arrays.asList(debitAccount));
                     }
+                    // Template-lines sides: expose the line accounts as the allowed accounts too, so callers reading
+                    // debitAccounts / creditAccounts (e.g. older posting screens) keep working.
+                    if (accountToDebitId == null && !debitLines.isEmpty()) {
+                        debitTags = null;
+                        debitAccounts = toLookups(debitLines);
+                    }
+                    if (accountToCreditId == null && !creditLines.isEmpty()) {
+                        creditTags = null;
+                        creditAccounts = toLookups(creditLines);
+                    }
                     accountingRuleData = new AccountingRuleData(id, officeId, officeName, name, description, systemDefined,
-                            allowMultipleDebitEntries, allowMultipleCreditEntries, creditTags, debitTags, creditAccounts, debitAccounts);
+                            allowMultipleDebitEntries, allowMultipleCreditEntries, creditTags, debitTags, creditAccounts, debitAccounts,
+                            debitLines.isEmpty() ? null : debitLines, creditLines.isEmpty() ? null : creditLines);
                 }
 
                 extractedData.put(id, accountingRuleData);
             }
             return extractedData;
+        }
+
+        private List<AccountingRuleLineData> getRuleLines(final Long ruleId, final Integer transactionType) {
+            final String sql = "select line.id as id, line.gl_account_id as glAccountId, gl.name as glAccountName, gl.gl_code as glCode, "
+                    + "line.default_amount as defaultAmount, line.line_order as lineOrder from acc_accounting_rule_line line "
+                    + "join acc_gl_account gl on gl.id = line.gl_account_id where line.acc_rule_id = ? and line.acc_type_enum = ? "
+                    + "order by line.line_order, line.id";
+            return this.jdbcTemplate.query(sql, (rs, rowNum) -> new AccountingRuleLineData(rs.getLong("id"), rs.getLong("glAccountId"), // NOSONAR
+                    rs.getString("glAccountName"), rs.getString("glCode"), rs.getBigDecimal("defaultAmount"),
+                    JdbcSupport.getInteger(rs, "lineOrder")), ruleId, transactionType);
+        }
+
+        private static List<GLAccountDataForLookup> toLookups(final List<AccountingRuleLineData> lines) {
+            final List<GLAccountDataForLookup> lookups = new ArrayList<>();
+            for (final AccountingRuleLineData line : lines) {
+                lookups.add(new GLAccountDataForLookup(line.getGlAccountId(), line.getGlAccountName(), line.getGlCode()));
+            }
+            return lookups;
         }
 
         private List<AccountingTagRuleData> getCreditOrDebitTags(final Long creditOrDebitAccount, final Integer transactionType) {

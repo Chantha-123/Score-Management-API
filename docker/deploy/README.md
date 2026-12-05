@@ -65,23 +65,23 @@ Other actions: `start.ps1 -Action ps|logs|down|pull|load`
 
 | Where | URL |
 |---|---|
-| Testing laptop | `http://localhost:9002/?baseApiUrl=https://localhost:8443/fineract-provider/api/v1#` |
-| Testing laptop (simpler) | `http://localhost:9002/` |
+| Testing laptop | `http://localhost:9002/` |
 | Other laptops on the LAN | `http://<testing-laptop-IP>:9002/` |
 
 Default login: `mifos` / `password`. Change it after the first login.
 
-**Certificate:** the API serves HTTPS on 8443 with Fineract's bundled
-self-signed certificate. When the page calls `https://…:8443` directly (the
-`baseApiUrl=` form), the browser blocks those calls silently until you open
-`https://localhost:8443/fineract-provider/actuator/health` once and accept the
-warning. The plain `http://<host>:9002/` form needs no prompt, because the
-frontend proxies `/fineract-provider` to the API itself.
+**Don't add `?baseApiUrl=…` to the URL.** The frontend proxies
+`/fineract-provider` to the API itself, so the browser never talks to port 8443
+and never sees its self-signed certificate.
 
-On another laptop, **don't** use `baseApiUrl=https://localhost:8443/…`, because
-`localhost` there means that laptop. Use `http://<IP>:9002/`, or if you need the
-explicit form, `http://<IP>:9002/?baseApiUrl=https://<IP>:8443/fineract-provider/api/v1#`
-after accepting the certificate at `https://<IP>:8443/fineract-provider/actuator/health`.
+If you see "cannot connect to server" and it goes away after you open
+`https://localhost:8443/...` and accept the warning, you are on an old
+`?baseApiUrl=https://localhost:8443/…` link (bookmark or address-bar
+autocomplete). That form calls the API directly, and the browser silently blocks
+it whenever it forgets the certificate exception (after a restart, cleared site
+data, or a few days). Delete the bookmark/history entry and use the plain URL.
+
+Port 8443 stays published only for direct API tools (Postman, curl `-k`).
 
 ## 4. Connect with DBeaver
 

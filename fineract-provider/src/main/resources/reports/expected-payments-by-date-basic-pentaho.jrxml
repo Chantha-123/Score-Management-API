@@ -71,6 +71,8 @@
         <defaultValueExpression><![CDATA[$P{currentDate}]]></defaultValueExpression>
     </parameter>
 
+    <!-- Paid, waived and written-off amounts are each stored as NULL when zero, so every one is subtracted on its own
+         (the earlier COALESCE(paid, waived) ignored the waiver on a partly paid installment). -->
     <queryString>
         <![CDATA[
 SELECT (SELECT so.name FROM m_office so WHERE so.id = $P{officeId}) AS selected_office_name,
@@ -86,14 +88,21 @@ SELECT (SELECT so.name FROM m_office so WHERE so.id = $P{officeId}) AS selected_
        ml.account_no AS loan_account_no,
        mr.duedate AS due_date,
        mr.installment,
-       mr.principal_amount - COALESCE(mr.principal_completed_derived, 0) AS principal_due,
-       mr.interest_amount - COALESCE(mr.interest_completed_derived, mr.interest_waived_derived, 0) AS interest_due,
-       COALESCE(mr.fee_charges_amount, 0) - COALESCE(mr.fee_charges_completed_derived, mr.fee_charges_waived_derived, 0) AS fees_due,
-       COALESCE(mr.penalty_charges_amount, 0) - COALESCE(mr.penalty_charges_completed_derived, mr.penalty_charges_waived_derived, 0) AS penalty_due,
-       (mr.principal_amount - COALESCE(mr.principal_completed_derived, 0))
-         + (mr.interest_amount - COALESCE(mr.interest_completed_derived, mr.interest_waived_derived, 0))
-         + (COALESCE(mr.fee_charges_amount, 0) - COALESCE(mr.fee_charges_completed_derived, mr.fee_charges_waived_derived, 0))
-         + (COALESCE(mr.penalty_charges_amount, 0) - COALESCE(mr.penalty_charges_completed_derived, mr.penalty_charges_waived_derived, 0)) AS total_due,
+       COALESCE(mr.principal_amount, 0) - COALESCE(mr.principal_completed_derived, 0)
+         - COALESCE(mr.principal_writtenoff_derived, 0) AS principal_due,
+       COALESCE(mr.interest_amount, 0) - COALESCE(mr.interest_completed_derived, 0) - COALESCE(mr.interest_waived_derived, 0)
+         - COALESCE(mr.interest_writtenoff_derived, 0) AS interest_due,
+       COALESCE(mr.fee_charges_amount, 0) - COALESCE(mr.fee_charges_completed_derived, 0) - COALESCE(mr.fee_charges_waived_derived, 0)
+         - COALESCE(mr.fee_charges_writtenoff_derived, 0) AS fees_due,
+       COALESCE(mr.penalty_charges_amount, 0) - COALESCE(mr.penalty_charges_completed_derived, 0)
+         - COALESCE(mr.penalty_charges_waived_derived, 0) - COALESCE(mr.penalty_charges_writtenoff_derived, 0) AS penalty_due,
+       COALESCE(mr.principal_amount, 0) - COALESCE(mr.principal_completed_derived, 0) - COALESCE(mr.principal_writtenoff_derived, 0)
+         + COALESCE(mr.interest_amount, 0) - COALESCE(mr.interest_completed_derived, 0) - COALESCE(mr.interest_waived_derived, 0)
+         - COALESCE(mr.interest_writtenoff_derived, 0)
+         + COALESCE(mr.fee_charges_amount, 0) - COALESCE(mr.fee_charges_completed_derived, 0) - COALESCE(mr.fee_charges_waived_derived, 0)
+         - COALESCE(mr.fee_charges_writtenoff_derived, 0)
+         + COALESCE(mr.penalty_charges_amount, 0) - COALESCE(mr.penalty_charges_completed_derived, 0)
+         - COALESCE(mr.penalty_charges_waived_derived, 0) - COALESCE(mr.penalty_charges_writtenoff_derived, 0) AS total_due,
        mlaa.total_overdue_derived AS total_overdue
 FROM m_office mo
 JOIN m_office ounder ON ounder.hierarchy LIKE CONCAT(mo.hierarchy, '%')

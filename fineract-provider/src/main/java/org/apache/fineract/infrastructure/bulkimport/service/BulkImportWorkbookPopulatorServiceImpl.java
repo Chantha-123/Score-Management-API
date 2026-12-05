@@ -78,6 +78,7 @@ import org.apache.fineract.organisation.staff.data.StaffData;
 import org.apache.fineract.organisation.staff.service.StaffReadPlatformService;
 import org.apache.fineract.portfolio.charge.data.ChargeData;
 import org.apache.fineract.portfolio.charge.service.ChargeReadPlatformService;
+import org.apache.fineract.portfolio.client.api.ClientApiConstants;
 import org.apache.fineract.portfolio.client.data.ClientData;
 import org.apache.fineract.portfolio.client.service.ClientReadPlatformService;
 import org.apache.fineract.portfolio.fund.data.FundData;
@@ -230,8 +231,8 @@ public class BulkImportWorkbookPopulatorServiceImpl implements BulkImportWorkboo
         this.context.authenticatedUser().validateHasReadPermission(TemplatePopulateImportConstants.STAFF_ENTITY_TYPE);
         List<OfficeData> offices = fetchOffices(officeId);
         List<StaffData> staff = fetchStaff(staffId);
-        List<CodeValueData> clientTypeCodeValues = fetchCodeValuesByCodeName("ClientType");
-        List<CodeValueData> clientClassification = fetchCodeValuesByCodeName("ClientClassification");
+        List<CodeValueData> clientTypeCodeValues = fetchCodeValuesByCodeName(ClientApiConstants.CLIENT_TYPE);
+        List<CodeValueData> clientClassification = fetchCodeValuesByCodeName(ClientApiConstants.CLIENT_CLASSIFICATION);
         List<CodeValueData> addressTypesCodeValues = fetchCodeValuesByCodeName("ADDRESS_TYPE");
         List<CodeValueData> stateProvinceCodeValues = fetchCodeValuesByCodeName("STATE");
         List<CodeValueData> countryCodeValues = fetchCodeValuesByCodeName("COUNTRY");

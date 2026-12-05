@@ -61,4 +61,12 @@
     <include file="parts/0044_collateral_drop_base_price_requirement.xml" relativeToChangelogFile="true"/>
     <include file="parts/0045_collateral_product_read_permissions.xml" relativeToChangelogFile="true"/>
     <include file="parts/0046_loan_collateral_amounts_and_co_borrower.xml" relativeToChangelogFile="true"/>
+    <include file="parts/0047_code_values_khmer_and_client_education.xml" relativeToChangelogFile="true"/>
+    <include file="parts/0048_client_marital_status.xml" relativeToChangelogFile="true"/>
+    <include file="parts/0049_business_type_khmer_names_family_income.xml" relativeToChangelogFile="true"/>
+    <include file="parts/0050_jasper_trial_balance_khr_usd.xml" relativeToChangelogFile="true"/>
+    <include file="parts/0051_jasper_balance_sheet_income_statement_khr_usd.xml" relativeToChangelogFile="true"/>
+    <include file="parts/0052_accounting_rule_lines.xml" relativeToChangelogFile="true"/>
+    <include file="parts/0053_jasper_loan_collection_and_expected_payments_fix.xml" relativeToChangelogFile="true"/>
+    <include file="parts/0054_report_tabs_loan_and_accounting.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

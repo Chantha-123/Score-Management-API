@@ -23,6 +23,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,6 +61,7 @@ import org.apache.fineract.accounting.producttoaccountmapping.domain.PortfolioPr
 import org.apache.fineract.accounting.provisioning.domain.LoanProductProvisioningEntry;
 import org.apache.fineract.accounting.provisioning.domain.ProvisioningEntry;
 import org.apache.fineract.accounting.rule.domain.AccountingRule;
+import org.apache.fineract.accounting.rule.domain.AccountingRuleLine;
 import org.apache.fineract.accounting.rule.domain.AccountingRuleRepository;
 import org.apache.fineract.accounting.rule.exception.AccountingRuleNotFoundException;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
@@ -142,6 +144,7 @@ public class JournalEntryWritePlatformServiceJpaRepositoryImpl implements Journa
                     if (journalEntryCommand.getCredits() == null) {
                         throw new JournalEntryInvalidException(GlJournalEntryInvalidReason.NO_DEBITS_OR_CREDITS, null, null, null);
                     }
+                    validateEntriesAgainstRuleLines(accountingRule, JournalEntryType.CREDIT, journalEntryCommand.getCredits());
                     if (journalEntryCommand.getDebits() != null) {
                         checkDebitOrCreditAccountsAreValid(accountingRule, journalEntryCommand.getCredits(),
                                 journalEntryCommand.getDebits());
@@ -162,6 +165,7 @@ public class JournalEntryWritePlatformServiceJpaRepositoryImpl implements Journa
                     if (journalEntryCommand.getDebits() == null) {
                         throw new JournalEntryInvalidException(GlJournalEntryInvalidReason.NO_DEBITS_OR_CREDITS, null, null, null);
                     }
+                    validateEntriesAgainstRuleLines(accountingRule, JournalEntryType.DEBIT, journalEntryCommand.getDebits());
                     if (journalEntryCommand.getCredits() != null) {
                         checkDebitOrCreditAccountsAreValid(accountingRule, journalEntryCommand.getCredits(),
                                 journalEntryCommand.getDebits());
@@ -192,6 +196,27 @@ public class JournalEntryWritePlatformServiceJpaRepositoryImpl implements Journa
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
             final Throwable throwable = dve.getMostSpecificCause();
             throw handleJournalEntryDataIntegrityIssues(throwable, dve);
+        }
+    }
+
+    /**
+     * For a rule side defined by template lines, every posted entry must use one of that side's line accounts (lines may be skipped,
+     * accounts may not be added or swapped).
+     */
+    private void validateEntriesAgainstRuleLines(final AccountingRule accountingRule, final JournalEntryType type,
+            final SingleDebitOrCreditEntryCommand[] entries) {
+        final List<AccountingRuleLine> ruleLines = accountingRule.getRuleLinesByType(type);
+        if (ruleLines.isEmpty()) {
+            return;
+        }
+        final Set<Long> allowedGLAccountIds = new HashSet<>();
+        for (final AccountingRuleLine ruleLine : ruleLines) {
+            allowedGLAccountIds.add(ruleLine.getGlAccount().getId());
+        }
+        for (final SingleDebitOrCreditEntryCommand entry : entries) {
+            if (entry.getGlAccountId() == null || !allowedGLAccountIds.contains(entry.getGlAccountId())) {
+                throw new JournalEntryInvalidException(GlJournalEntryInvalidReason.INVALID_DEBIT_OR_CREDIT_ACCOUNTS, null, null, null);
+            }
         }
     }
 

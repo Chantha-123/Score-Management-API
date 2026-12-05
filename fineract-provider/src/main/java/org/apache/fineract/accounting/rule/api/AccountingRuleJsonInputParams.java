@@ -29,7 +29,12 @@ public enum AccountingRuleJsonInputParams {
     ID("id"), OFFICE_ID("officeId"), ACCOUNT_TO_DEBIT("accountToDebit"), ACCOUNT_TO_CREDIT("accountToCredit"), NAME("name"), DESCRIPTION(
             "description"), SYSTEM_DEFINED("systemDefined"), DEBIT_ACCOUNT_TAGS("debitTags"), CREDIT_ACCOUNT_TAGS(
                     "creditTags"), ALLOW_MULTIPLE_CREDIT_ENTRIES(
-                            "allowMultipleCreditEntries"), ALLOW_MULTIPLE_DEBIT_ENTRIES("allowMultipleDebitEntries");
+                            "allowMultipleCreditEntries"), ALLOW_MULTIPLE_DEBIT_ENTRIES("allowMultipleDebitEntries"), DEBIT_LINES(
+                                    "debitLines"), CREDIT_LINES("creditLines"), LOCALE("locale"), DATE_FORMAT("dateFormat");
+
+    /** Keys of each object inside the debitLines / creditLines arrays. */
+    public static final String LINE_GL_ACCOUNT_ID = "glAccountId";
+    public static final String LINE_DEFAULT_AMOUNT = "defaultAmount";
 
     private final String value;
 

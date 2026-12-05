@@ -23,6 +23,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -34,6 +35,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.data.DataValidatorBuilder;
 import org.apache.fineract.infrastructure.core.exception.InvalidJsonException;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,7 +47,45 @@ public final class ClientFamilyMemberCommandFromApiJsonDeserializer {
     private final FromJsonHelper fromApiJsonHelper;
     private final Set<String> supportedParameters = new HashSet<>(Arrays.asList("id", "clientId", "firstName", "middleName", "lastName",
             "qualification", "mobileNumber", "age", "isDependent", "relationshipId", "maritalStatusId", "genderId", "dateOfBirth",
-            "professionId", "locale", "dateFormat", "familyMembers"));
+            "professionId", "locale", "dateFormat", "familyMembers", "occupation", "income"));
+
+    /**
+     * Reads the optional monthly "income" of a family member; accepts a JSON number or a numeric string ("1,200.50").
+     *
+     * @return null when absent/blank
+     * @throws NumberFormatException
+     *             when the value is not numeric
+     */
+    public static BigDecimal incomeOf(final JsonElement element) {
+        if (element == null || !element.isJsonObject()) {
+            return null;
+        }
+        final JsonElement income = element.getAsJsonObject().get("income");
+        if (income == null || income.isJsonNull() || StringUtils.isBlank(income.getAsString())) {
+            return null;
+        }
+        return new BigDecimal(income.getAsString().trim().replace(",", ""));
+    }
+
+    // Own error list + throw: the legacy checks in this class only collect errors and never throw them.
+    private void validateOccupationAndIncome(final JsonElement element) {
+        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+        final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors).resource("FamilyMembers");
+        if (this.fromApiJsonHelper.parameterExists("occupation", element)) {
+            final String occupation = this.fromApiJsonHelper.extractStringNamed("occupation", element);
+            baseDataValidator.reset().parameter("occupation").value(occupation).ignoreIfNull().notExceedingLengthOf(100);
+        }
+        if (this.fromApiJsonHelper.parameterExists("income", element)) {
+            try {
+                baseDataValidator.reset().parameter("income").value(incomeOf(element)).ignoreIfNull().zeroOrPositiveAmount();
+            } catch (final NumberFormatException e) {
+                baseDataValidator.reset().parameter("income").failWithCode("not.a.number");
+            }
+        }
+        if (!dataValidationErrors.isEmpty()) {
+            throw new PlatformApiDataValidationException(dataValidationErrors);
+        }
+    }
 
     @Autowired
     public ClientFamilyMemberCommandFromApiJsonDeserializer(final FromJsonHelper fromApiJsonHelper) {
@@ -165,6 +205,7 @@ public final class ClientFamilyMemberCommandFromApiJsonDeserializer {
 
         }
 
+        validateOccupationAndIncome(element);
     }
 
     public void validateForUpdate(final long familyMemberId, String json) {
@@ -233,6 +274,7 @@ public final class ClientFamilyMemberCommandFromApiJsonDeserializer {
 
         }
 
+        validateOccupationAndIncome(element);
     }
 
     public void validateForDelete(final long familyMemberId) {

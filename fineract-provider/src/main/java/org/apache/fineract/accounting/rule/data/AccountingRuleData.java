@@ -55,6 +55,9 @@ public class AccountingRuleData {
     private final Collection<CodeValueData> allowedDebitTagOptions;
     private final List<GLAccountDataForLookup> creditAccounts;
     private final List<GLAccountDataForLookup> debitAccounts;
+    // multi-line template lines; null when the side uses a single account or tags
+    private final List<AccountingRuleLineData> debitLines;
+    private final List<AccountingRuleLineData> creditLines;
 
     public AccountingRuleData(final AccountingRuleData accountingRuleData, final List<GLAccountData> allowedAccounts,
             final List<OfficeData> allowedOffices, final Collection<CodeValueData> allowedCreditTagOptions,
@@ -75,6 +78,8 @@ public class AccountingRuleData {
         this.debitTags = accountingRuleData.debitTags;
         this.creditAccounts = accountingRuleData.creditAccounts;
         this.debitAccounts = accountingRuleData.debitAccounts;
+        this.debitLines = accountingRuleData.debitLines;
+        this.creditLines = accountingRuleData.creditLines;
     }
 
     public AccountingRuleData(final List<GLAccountData> allowedAccounts, final List<OfficeData> allowedOffices,
@@ -95,12 +100,15 @@ public class AccountingRuleData {
         this.debitTags = null;
         this.creditAccounts = null;
         this.debitAccounts = null;
+        this.debitLines = null;
+        this.creditLines = null;
     }
 
     public AccountingRuleData(final Long id, final Long officeId, final String officeName, final String name, final String description,
             final boolean systemDefined, final boolean allowMultipleDebitEntries, final boolean allowMultipleCreditEntries,
             final List<AccountingTagRuleData> creditTags, final List<AccountingTagRuleData> debitTags,
-            final List<GLAccountDataForLookup> creditAccounts, final List<GLAccountDataForLookup> debitAccounts) {
+            final List<GLAccountDataForLookup> creditAccounts, final List<GLAccountDataForLookup> debitAccounts,
+            final List<AccountingRuleLineData> debitLines, final List<AccountingRuleLineData> creditLines) {
         this.id = id;
         this.officeId = officeId;
         this.officeName = officeName;
@@ -117,6 +125,8 @@ public class AccountingRuleData {
         this.debitTags = debitTags;
         this.creditAccounts = creditAccounts;
         this.debitAccounts = debitAccounts;
+        this.debitLines = debitLines;
+        this.creditLines = creditLines;
     }
 
     public List<AccountingTagRuleData> getCreditTags() {
@@ -125,6 +135,14 @@ public class AccountingRuleData {
 
     public List<AccountingTagRuleData> getDebitTags() {
         return this.debitTags;
+    }
+
+    public List<AccountingRuleLineData> getDebitLines() {
+        return this.debitLines;
+    }
+
+    public List<AccountingRuleLineData> getCreditLines() {
+        return this.creditLines;
     }
 
 }

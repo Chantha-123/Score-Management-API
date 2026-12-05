@@ -25,7 +25,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
@@ -140,8 +142,16 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
         final List<CodeValueData> clientTypeOptions = new ArrayList<>(
                 this.codeValueReadPlatformService.retrieveCodeValuesByCode(ClientApiConstants.CLIENT_TYPE));
 
-        final List<CodeValueData> clientClassificationOptions = new ArrayList<>(
-                this.codeValueReadPlatformService.retrieveCodeValuesByCode(ClientApiConstants.CLIENT_CLASSIFICATION));
+        // Sub-Business Types per Business Type value, each from its own "Sub-Business Type - <value>" code;
+        // clientClassificationOptions is the union of them (for display/lookup by id)
+        final Map<Long, Collection<CodeValueData>> subBusinessTypeOptions = new LinkedHashMap<>();
+        final List<CodeValueData> clientClassificationOptions = new ArrayList<>();
+        for (final CodeValueData businessType : clientTypeOptions) {
+            final Collection<CodeValueData> subTypes = this.codeValueReadPlatformService
+                    .retrieveCodeValuesByCode(ClientApiConstants.subBusinessTypeCodeName(businessType.getName()));
+            subBusinessTypeOptions.put(businessType.getId(), subTypes);
+            clientClassificationOptions.addAll(subTypes);
+        }
 
         final List<CodeValueData> clientNonPersonConstitutionOptions = new ArrayList<>(
                 this.codeValueReadPlatformService.retrieveCodeValuesByCode(ClientApiConstants.CLIENT_NON_PERSON_CONSTITUTION));
@@ -151,13 +161,20 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
 
         final List<EnumOptionData> clientLegalFormOptions = ClientEnumerations.legalForm(LegalForm.values());
 
+        final List<CodeValueData> educationOptions = new ArrayList<>(
+                this.codeValueReadPlatformService.retrieveCodeValuesByCode(ClientApiConstants.EDUCATION));
+
+        final List<CodeValueData> maritalStatusOptions = new ArrayList<>(
+                this.codeValueReadPlatformService.retrieveCodeValuesByCode(ClientApiConstants.MARITAL_STATUS_CODE));
+
         final List<DatatableData> datatableTemplates = this.entityDatatableChecksReadService
                 .retrieveTemplates(StatusEnum.CREATE.getCode().longValue(), EntityTables.CLIENT.getName(), null);
 
         return ClientData.template(defaultOfficeId, LocalDate.now(DateUtils.getDateTimeZoneOfTenant()), offices, staffOptions, null,
                 genderOptions, savingsProductDatas, clientTypeOptions, clientClassificationOptions, clientNonPersonConstitutionOptions,
                 clientNonPersonMainBusinessLineOptions, clientLegalFormOptions, familyMemberOptions,
-                new ArrayList<AddressData>(Arrays.asList(address)), isAddressEnabled, datatableTemplates);
+                new ArrayList<AddressData>(Arrays.asList(address)), isAddressEnabled, datatableTemplates, educationOptions,
+                maritalStatusOptions).withSubBusinessTypeOptions(subBusinessTypeOptions);
     }
 
     @Override
@@ -387,9 +404,10 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
             sqlBuilder.append("c.gender_cv_id as genderId, ");
             sqlBuilder.append("cv.code_value as genderValue, ");
             sqlBuilder.append("c.client_type_cv_id as clienttypeId, ");
-            sqlBuilder.append("cvclienttype.code_value as clienttypeValue, ");
+            sqlBuilder.append("cvclienttype.code_value as clienttypeValue, cvclienttype.code_description as clienttypeDesc, ");
             sqlBuilder.append("c.client_classification_cv_id as classificationId, ");
-            sqlBuilder.append("cvclassification.code_value as classificationValue, ");
+            sqlBuilder.append(
+                    "cvclassification.code_value as classificationValue, cvclassification.code_description as classificationDesc, ");
             sqlBuilder.append("c.legal_form_enum as legalFormEnum, ");
             sqlBuilder.append("c.activation_date as activationDate, c.image_id as imageId, ");
             sqlBuilder.append("c.staff_id as staffId, s.display_name as staffName,");
@@ -480,11 +498,12 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
 
             final Long clienttypeId = JdbcSupport.getLong(rs, "clienttypeId");
             final String clienttypeValue = rs.getString("clienttypeValue");
-            final CodeValueData clienttype = CodeValueData.instance(clienttypeId, clienttypeValue);
+            final CodeValueData clienttype = CodeValueData.instance(clienttypeId, clienttypeValue, rs.getString("clienttypeDesc"), true);
 
             final Long classificationId = JdbcSupport.getLong(rs, "classificationId");
             final String classificationValue = rs.getString("classificationValue");
-            final CodeValueData classification = CodeValueData.instance(classificationId, classificationValue);
+            final CodeValueData classification = CodeValueData.instance(classificationId, classificationValue,
+                    rs.getString("classificationDesc"), true);
 
             final LocalDate activationDate = JdbcSupport.getLocalDate(rs, "activationDate");
             final Long imageId = JdbcSupport.getLong(rs, "imageId");
@@ -536,7 +555,7 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
             return ClientData.instance(accountNo, status, subStatus, officeId, officeName, transferToOfficeId, transferToOfficeName, id,
                     firstname, middlename, lastname, fullname, displayName, externalId, mobileNo, emailAddress, dateOfBirth, gender,
                     activationDate, imageId, staffId, staffName, timeline, savingsProductId, savingsProductName, savingsAccountId,
-                    clienttype, classification, legalForm, clientNonPerson, isStaff, null, null, null, null);
+                    clienttype, classification, legalForm, clientNonPerson, isStaff, null, null, null, null, null, null, null, null);
 
         }
     }
@@ -576,9 +595,9 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
             builder.append("c.gender_cv_id as genderId, ");
             builder.append("cv.code_value as genderValue, ");
             builder.append("c.client_type_cv_id as clienttypeId, ");
-            builder.append("cvclienttype.code_value as clienttypeValue, ");
+            builder.append("cvclienttype.code_value as clienttypeValue, cvclienttype.code_description as clienttypeDesc, ");
             builder.append("c.client_classification_cv_id as classificationId, ");
-            builder.append("cvclassification.code_value as classificationValue, ");
+            builder.append("cvclassification.code_value as classificationValue, cvclassification.code_description as classificationDesc, ");
             builder.append("c.legal_form_enum as legalFormEnum, ");
 
             builder.append("c.submittedon_date as submittedOnDate, ");
@@ -609,7 +628,12 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
             builder.append("c.default_savings_product as savingsProductId, sp.name as savingsProductName, ");
             builder.append("c.default_savings_account as savingsAccountId, ");
             builder.append("v.id as villageId, v.name_eng as villageNameEng, ");
-            builder.append("bv.id as birthVillageId, bv.name_eng as birthVillageNameEng ");
+            builder.append("bv.id as birthVillageId, bv.name_eng as birthVillageNameEng, ");
+            builder.append("c.education_cv_id as educationId, cvEducation.code_value as educationValue, ");
+            builder.append("cvEducation.code_description as educationDescription, ");
+            builder.append("c.marital_status_cv_id as maritalStatusId, cvMaritalStatus.code_value as maritalStatusValue, ");
+            builder.append("cvMaritalStatus.code_description as maritalStatusDescription, ");
+            builder.append("c.firstname_kh as firstnameKh, c.lastname_kh as lastnameKh ");
             builder.append("from m_client c ");
             builder.append("join m_office o on o.id = c.office_id ");
             builder.append("left join m_client_non_person cnp on cnp.client_id = c.id ");
@@ -627,6 +651,8 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
             builder.append("left join m_code_value cvMainBusinessLine on cvMainBusinessLine.id = cnp.main_business_line_cv_id ");
             builder.append("left join m_village v on v.id = c.village_id ");
             builder.append("left join m_village bv on bv.id = c.birth_village_id ");
+            builder.append("left join m_code_value cvEducation on cvEducation.id = c.education_cv_id ");
+            builder.append("left join m_code_value cvMaritalStatus on cvMaritalStatus.id = c.marital_status_cv_id ");
 
             this.schema = builder.toString();
         }
@@ -672,11 +698,12 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
 
             final Long clienttypeId = JdbcSupport.getLong(rs, "clienttypeId");
             final String clienttypeValue = rs.getString("clienttypeValue");
-            final CodeValueData clienttype = CodeValueData.instance(clienttypeId, clienttypeValue);
+            final CodeValueData clienttype = CodeValueData.instance(clienttypeId, clienttypeValue, rs.getString("clienttypeDesc"), true);
 
             final Long classificationId = JdbcSupport.getLong(rs, "classificationId");
             final String classificationValue = rs.getString("classificationValue");
-            final CodeValueData classification = CodeValueData.instance(classificationId, classificationValue);
+            final CodeValueData classification = CodeValueData.instance(classificationId, classificationValue,
+                    rs.getString("classificationDesc"), true);
 
             final LocalDate activationDate = JdbcSupport.getLocalDate(rs, "activationDate");
             final Long imageId = JdbcSupport.getLong(rs, "imageId");
@@ -691,6 +718,15 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
             final String villageNameEng = rs.getString("villageNameEng");
             final Long birthVillageId = JdbcSupport.getLong(rs, "birthVillageId");
             final String birthVillageNameEng = rs.getString("birthVillageNameEng");
+
+            final Long educationId = JdbcSupport.getLong(rs, "educationId");
+            final CodeValueData education = educationId == null ? null
+                    : CodeValueData.instance(educationId, rs.getString("educationValue"), rs.getString("educationDescription"), true);
+
+            final Long maritalStatusId = JdbcSupport.getLong(rs, "maritalStatusId");
+            final CodeValueData maritalStatus = maritalStatusId == null ? null
+                    : CodeValueData.instance(maritalStatusId, rs.getString("maritalStatusValue"), rs.getString("maritalStatusDescription"),
+                            true);
 
             final LocalDate closedOnDate = JdbcSupport.getLocalDate(rs, "closedOnDate");
             final String closedByUsername = rs.getString("closedByUsername");
@@ -733,7 +769,7 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
                     firstname, middlename, lastname, fullname, displayName, externalId, mobileNo, emailAddress, dateOfBirth, gender,
                     activationDate, imageId, staffId, staffName, timeline, savingsProductId, savingsProductName, savingsAccountId,
                     clienttype, classification, legalForm, clientNonPerson, isStaff, villageId, villageNameEng, birthVillageId,
-                    birthVillageNameEng);
+                    birthVillageNameEng, education, maritalStatus, rs.getString("firstnameKh"), rs.getString("lastnameKh"));
 
         }
     }
@@ -846,7 +882,8 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
         final Collection<CodeValueData> clientNonPersonMainBusinessLineOptions = null;
         final List<EnumOptionData> clientLegalFormOptions = null;
         return ClientData.template(null, null, null, null, narrations, null, null, clientTypeOptions, clientClassificationOptions,
-                clientNonPersonConstitutionOptions, clientNonPersonMainBusinessLineOptions, clientLegalFormOptions, null, null, null, null);
+                clientNonPersonConstitutionOptions, clientNonPersonMainBusinessLineOptions, clientLegalFormOptions, null, null, null, null,
+                null, null);
     }
 
     @Override

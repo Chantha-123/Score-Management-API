@@ -76,11 +76,11 @@ $ips = Get-NetIPConfiguration -ErrorAction SilentlyContinue |
     ForEach-Object { $_.IPv4Address.IPAddress }
 Write-Host ''
 Write-Host 'Ready. Login: mifos / password (change it after first login).'
-Write-Host "  This laptop : http://localhost:${webPort}/?baseApiUrl=https://localhost:${apiPort}/fineract-provider/api/v1#"
-Write-Host "               (first open https://localhost:${apiPort}/fineract-provider/actuator/health and accept the certificate)"
+Write-Host "  This laptop : http://localhost:${webPort}/   (no certificate prompt needed)"
 foreach ($ip in $ips) {
-    Write-Host "  LAN         : http://${ip}:${webPort}/   (no certificate prompt needed)"
+    Write-Host "  LAN         : http://${ip}:${webPort}/"
 }
+Write-Host "  Do not add ?baseApiUrl=https://...:${apiPort}/ to the UI URL: it bypasses the proxy and needs the self-signed cert accepted."
 Write-Host '  LAN access needs the firewall rule once: run open-firewall.ps1 as Administrator.'
 
 $dbBind = Get-EnvValue 'DB_BIND_ADDRESS' '127.0.0.1'

@@ -1,0 +1,503 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements. See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership. The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<!-- Stretchy report "Trial Balance KHR USD" (report_type = Jasper), layout of the finance TB sheet: the whole chart of accounts
+     in its own order, header accounts with subtotals of their sub-accounts, cumulative balances as on R_endDate in KHR and USD
+     side by side, and both converted into a BASE - USD debit/credit pair.
+     Run with R_officeId (1 = head office, i.e. all offices) and R_endDate (yyyy-MM-dd).
+     Conversion: KHR / acc_daily_spot_rate.spot_rate (KHR per 1 USD), latest rate dated on or before R_endDate, the selected
+     office's rate before head office's on the same date. -->
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports"
+              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+              xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd"
+              name="trial-balance-khr-usd" pageWidth="842" pageHeight="595" orientation="Landscape" columnWidth="802"
+              leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" whenNoDataType="NoDataSection">
+
+    <property name="net.sf.jasperreports.export.pdf.glyph.renderer.blocks" value="khmer"/>
+    <property name="net.sf.jasperreports.export.csv.exclude.origin.band.title" value="title"/>
+    <property name="net.sf.jasperreports.export.csv.exclude.origin.band.pageFooter" value="pageFooter"/>
+    <property name="net.sf.jasperreports.export.csv.exclude.origin.keep.first.band.columnHeader" value="columnHeader"/>
+    <property name="net.sf.jasperreports.export.xls.exclude.origin.band.pageFooter" value="pageFooter"/>
+    <property name="net.sf.jasperreports.export.xls.exclude.origin.keep.first.band.columnHeader" value="columnHeader"/>
+
+    <!-- Latin text (account names use the en dash) in DejaVu Sans; Khmer characters fall back to Battambang -->
+    <style name="Base" isDefault="true" fontName="DejaVu Sans Khmer" fontSize="7"/>
+    <style name="Cell" style="Base" vTextAlign="Middle">
+        <box leftPadding="3" rightPadding="3"><pen lineWidth="0.25" lineColor="#BFBFBF"/></box>
+    </style>
+    <style name="ColumnHeader" style="Cell" isBold="true" mode="Opaque" backcolor="#1F3864" forecolor="#FFFFFF" hTextAlign="Center"/>
+    <style name="DetailText" style="Cell"/>
+    <style name="HeaderText" style="Cell" isBold="true" forecolor="#C00000"/>
+    <style name="DetailAmount" style="Cell" hTextAlign="Right" pattern="#,##0.00"/>
+    <style name="HeaderAmount" style="Cell" isBold="true" hTextAlign="Right" mode="Opaque" backcolor="#DDEBF7"/>
+    <style name="TotalAmount" style="Cell" isBold="true" hTextAlign="Right" pattern="#,##0.00" mode="Opaque" backcolor="#D9D9D9"/>
+    <style name="DiffAmount" style="Base" hTextAlign="Center" vTextAlign="Middle" forecolor="#555555"/>
+    <style name="SignLabel" style="Base" fontSize="8" isBold="true"/>
+    <style name="SignText" style="Base" fontSize="8"/>
+    <style name="Label" style="Base" forecolor="#555555"/>
+
+    <!-- Supplied by the service on every run -->
+    <parameter name="currentDate" class="java.util.Date"/>
+    <parameter name="currentDateTime" class="java.util.Date"/>
+    <parameter name="currentUserHierarchy" class="java.lang.String"/>
+    <parameter name="currentUserName" class="java.lang.String"/>
+    <!-- Stretchy parameter variables -->
+    <parameter name="officeId" class="java.lang.Long">
+        <!-- Office 1 (head office) means all offices; any other office means that office only -->
+        <defaultValueExpression><![CDATA[1L]]></defaultValueExpression>
+    </parameter>
+    <parameter name="endDate" class="java.util.Date">
+        <defaultValueExpression><![CDATA[$P{currentDate}]]></defaultValueExpression>
+    </parameter>
+    <!-- Signature blocks (from the finance TB sheet); not stretchy parameters, change them here -->
+    <parameter name="preparedByName" class="java.lang.String">
+        <defaultValueExpression><![CDATA["CHHAY Tonghe"]]></defaultValueExpression>
+    </parameter>
+    <parameter name="preparedByTitle" class="java.lang.String">
+        <defaultValueExpression><![CDATA["Chief Executive Officer"]]></defaultValueExpression>
+    </parameter>
+    <parameter name="approvedByName" class="java.lang.String">
+        <defaultValueExpression><![CDATA["THAN Sreysros"]]></defaultValueExpression>
+    </parameter>
+    <parameter name="approvedByTitle" class="java.lang.String">
+        <defaultValueExpression><![CDATA["Chief Finance and Human Resource"]]></defaultValueExpression>
+    </parameter>
+
+    <!-- tree: every account paired with itself and each of its ancestors (any depth), so a header row sums all its sub-accounts.
+         balance: cumulative net (debit - credit) per account and journal currency up to endDate. journal entry type_enum:
+         1 = credit, 2 = debit. Each net goes to DR when positive and to CR when negative; header rows add up those columns.
+         base_net is NULL when an account has a KHR balance but no KHR rate exists (missing_rate_count flags it). -->
+    <queryString>
+        <![CDATA[
+WITH RECURSIVE tree (account_id, ancestor_id) AS (
+    SELECT gl.id, gl.id FROM acc_gl_account gl
+    UNION ALL
+    SELECT child.id, t.ancestor_id FROM acc_gl_account child JOIN tree t ON child.parent_id = t.account_id
+),
+khr_rate AS (
+    SELECT r.spot_rate, r.rate_date
+    FROM acc_daily_spot_rate r
+    WHERE r.currency_code = 'KHR'
+      AND r.spot_rate > 0
+      AND r.rate_date <= $P{endDate}
+      AND r.office_id IN ($P{officeId}, 1)
+    ORDER BY r.rate_date DESC, CASE WHEN r.office_id = $P{officeId} THEN 0 ELSE 1 END
+    LIMIT 1
+),
+balance AS (
+    SELECT je.account_id,
+           SUM(CASE WHEN je.currency_code = 'KHR' THEN
+                   CASE WHEN je.type_enum = 2 THEN COALESCE(je.amount, 0) ELSE -COALESCE(je.amount, 0) END
+               ELSE 0 END) AS khr_net,
+           SUM(CASE WHEN je.currency_code = 'USD' THEN
+                   CASE WHEN je.type_enum = 2 THEN COALESCE(je.amount, 0) ELSE -COALESCE(je.amount, 0) END
+               ELSE 0 END) AS usd_net
+    FROM acc_gl_journal_entry je
+    JOIN m_office jo ON jo.id = je.office_id
+    WHERE je.type_enum IN (1, 2)
+      AND je.entry_date <= $P{endDate}
+      AND ($P{officeId} = 1 OR je.office_id = $P{officeId})
+      AND jo.hierarchy LIKE CONCAT($P{currentUserHierarchy}, '%')
+    GROUP BY je.account_id
+),
+account_side AS (
+    SELECT b.account_id,
+           CASE WHEN b.khr_net > 0 THEN b.khr_net ELSE 0 END AS khr_dr,
+           CASE WHEN b.khr_net < 0 THEN -b.khr_net ELSE 0 END AS khr_cr,
+           CASE WHEN b.usd_net > 0 THEN b.usd_net ELSE 0 END AS usd_dr,
+           CASE WHEN b.usd_net < 0 THEN -b.usd_net ELSE 0 END AS usd_cr,
+           CASE WHEN b.khr_net = 0 THEN b.usd_net
+                ELSE b.khr_net / (SELECT kr.spot_rate FROM khr_rate kr) + b.usd_net END AS base_net
+    FROM balance b
+)
+SELECT (SELECT so.name FROM m_office so WHERE so.id = $P{officeId}) AS selected_office_name,
+       (SELECT kr.spot_rate FROM khr_rate kr) AS khr_rate,
+       (SELECT kr.rate_date FROM khr_rate kr) AS khr_rate_date,
+       gl.gl_code,
+       gl.name AS account_name,
+       gl.account_usage,
+       SUM(COALESCE(s.khr_dr, 0)) AS khr_dr,
+       SUM(COALESCE(s.khr_cr, 0)) AS khr_cr,
+       SUM(COALESCE(s.usd_dr, 0)) AS usd_dr,
+       SUM(COALESCE(s.usd_cr, 0)) AS usd_cr,
+       SUM(CASE WHEN s.base_net > 0 THEN s.base_net ELSE 0 END) AS base_dr,
+       SUM(CASE WHEN s.base_net < 0 THEN -s.base_net ELSE 0 END) AS base_cr,
+       SUM(CASE WHEN s.account_id IS NOT NULL AND s.base_net IS NULL THEN 1 ELSE 0 END) AS missing_rate_count
+FROM acc_gl_account gl
+LEFT JOIN tree t ON t.ancestor_id = gl.id
+LEFT JOIN account_side s ON s.account_id = t.account_id
+WHERE gl.disabled = false OR gl.id IN (SELECT b.account_id FROM balance b)
+GROUP BY gl.id, gl.gl_code, gl.name, gl.account_usage
+ORDER BY gl.id
+        ]]>
+    </queryString>
+
+    <field name="selected_office_name" class="java.lang.String"/>
+    <field name="khr_rate" class="java.math.BigDecimal"/>
+    <field name="khr_rate_date" class="java.util.Date"/>
+    <field name="gl_code" class="java.lang.String"/>
+    <field name="account_name" class="java.lang.String"/>
+    <field name="account_usage" class="java.lang.Integer"/>
+    <field name="khr_dr" class="java.math.BigDecimal"/>
+    <field name="khr_cr" class="java.math.BigDecimal"/>
+    <field name="usd_dr" class="java.math.BigDecimal"/>
+    <field name="usd_cr" class="java.math.BigDecimal"/>
+    <field name="base_dr" class="java.math.BigDecimal"/>
+    <field name="base_cr" class="java.math.BigDecimal"/>
+    <field name="missing_rate_count" class="java.math.BigDecimal"/>
+
+    <!-- account_usage 2 = header account -->
+    <variable name="isHeader" class="java.lang.Boolean">
+        <variableExpression><![CDATA[Integer.valueOf(2).equals($F{account_usage})]]></variableExpression>
+    </variable>
+    <!-- Grand totals add detail accounts only: header rows are already sums of them -->
+    <variable name="total_khr_dr" class="java.math.BigDecimal" calculation="Sum">
+        <variableExpression><![CDATA[$V{isHeader} || $F{khr_dr} == null ? java.math.BigDecimal.ZERO : $F{khr_dr}]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="total_khr_cr" class="java.math.BigDecimal" calculation="Sum">
+        <variableExpression><![CDATA[$V{isHeader} || $F{khr_cr} == null ? java.math.BigDecimal.ZERO : $F{khr_cr}]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="total_usd_dr" class="java.math.BigDecimal" calculation="Sum">
+        <variableExpression><![CDATA[$V{isHeader} || $F{usd_dr} == null ? java.math.BigDecimal.ZERO : $F{usd_dr}]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="total_usd_cr" class="java.math.BigDecimal" calculation="Sum">
+        <variableExpression><![CDATA[$V{isHeader} || $F{usd_cr} == null ? java.math.BigDecimal.ZERO : $F{usd_cr}]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="total_base_dr" class="java.math.BigDecimal" calculation="Sum">
+        <variableExpression><![CDATA[$V{isHeader} || $F{base_dr} == null ? java.math.BigDecimal.ZERO : $F{base_dr}]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="total_base_cr" class="java.math.BigDecimal" calculation="Sum">
+        <variableExpression><![CDATA[$V{isHeader} || $F{base_cr} == null ? java.math.BigDecimal.ZERO : $F{base_cr}]]></variableExpression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="missingRateAccounts" class="java.lang.Integer" calculation="Sum">
+        <variableExpression><![CDATA[$V{isHeader} || $F{missing_rate_count} == null ? Integer.valueOf(0) : Integer.valueOf($F{missing_rate_count}.intValue())]]></variableExpression>
+        <initialValueExpression><![CDATA[Integer.valueOf(0)]]></initialValueExpression>
+    </variable>
+
+    <title>
+        <band height="84">
+            <staticText>
+                <reportElement x="0" y="0" width="802" height="24"/>
+                <textElement textAlignment="Center"><font size="14" isBold="true"/></textElement>
+                <text><![CDATA[TRIAL BALANCE]]></text>
+            </staticText>
+            <textField>
+                <reportElement x="0" y="24" width="802" height="18"/>
+                <textElement textAlignment="Center"><font size="10" isBold="true"/></textElement>
+                <textFieldExpression><![CDATA[$F{selected_office_name} + (Long.valueOf(1L).equals($P{officeId}) ? " (all offices)" : "")]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement x="0" y="42" width="802" height="24"/>
+                <textElement textAlignment="Center"><font size="9"/></textElement>
+                <textFieldExpression><![CDATA["កាលបរិច្ឆេទ : " + new java.text.SimpleDateFormat("dd-MM-yyyy").format($P{endDate})]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="Label" x="402" y="66" width="400" height="14"/>
+                <textElement textAlignment="Right"/>
+                <textFieldExpression><![CDATA[$F{khr_rate} == null
+    ? "No KHR spot rate on or before this date: BASE - USD is blank for KHR balances"
+    : "BASE - USD rate: 1 USD = " + new java.text.DecimalFormat("#,##0.####").format($F{khr_rate}) + " KHR (" + new java.text.SimpleDateFormat("dd-MM-yyyy").format($F{khr_rate_date}) + ")"]]></textFieldExpression>
+            </textField>
+        </band>
+    </title>
+
+    <columnHeader>
+        <band height="28">
+            <staticText>
+                <reportElement style="ColumnHeader" x="0" y="0" width="58" height="28"/>
+                <text><![CDATA[GL CODE]]></text>
+            </staticText>
+            <staticText>
+                <reportElement style="ColumnHeader" x="58" y="0" width="294" height="28"/>
+                <text><![CDATA[DESCRIPTION]]></text>
+            </staticText>
+            <staticText>
+                <reportElement style="ColumnHeader" x="352" y="0" width="150" height="14"/>
+                <text><![CDATA[KHR]]></text>
+            </staticText>
+            <staticText>
+                <reportElement style="ColumnHeader" x="352" y="14" width="75" height="14"/>
+                <text><![CDATA[DR]]></text>
+            </staticText>
+            <staticText>
+                <reportElement style="ColumnHeader" x="427" y="14" width="75" height="14"/>
+                <text><![CDATA[CR]]></text>
+            </staticText>
+            <staticText>
+                <reportElement style="ColumnHeader" x="502" y="0" width="150" height="14"/>
+                <text><![CDATA[USD]]></text>
+            </staticText>
+            <staticText>
+                <reportElement style="ColumnHeader" x="502" y="14" width="75" height="14"/>
+                <text><![CDATA[DR]]></text>
+            </staticText>
+            <staticText>
+                <reportElement style="ColumnHeader" x="577" y="14" width="75" height="14"/>
+                <text><![CDATA[CR]]></text>
+            </staticText>
+            <staticText>
+                <reportElement style="ColumnHeader" x="652" y="0" width="150" height="14"/>
+                <text><![CDATA[BASE - USD]]></text>
+            </staticText>
+            <staticText>
+                <reportElement style="ColumnHeader" x="652" y="14" width="75" height="14"/>
+                <text><![CDATA[DR]]></text>
+            </staticText>
+            <staticText>
+                <reportElement style="ColumnHeader" x="727" y="14" width="75" height="14"/>
+                <text><![CDATA[CR]]></text>
+            </staticText>
+        </band>
+    </columnHeader>
+
+    <detail>
+        <band height="14">
+            <textField>
+                <reportElement style="DetailText" stretchType="ContainerHeight" x="0" y="0" width="58" height="14">
+                    <printWhenExpression><![CDATA[!$V{isHeader}]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$F{gl_code}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="HeaderText" stretchType="ContainerHeight" x="0" y="0" width="58" height="14">
+                    <printWhenExpression><![CDATA[$V{isHeader}]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$F{gl_code}]]></textFieldExpression>
+            </textField>
+            <textField textAdjust="StretchHeight">
+                <reportElement style="DetailText" x="58" y="0" width="294" height="14">
+                    <printWhenExpression><![CDATA[!$V{isHeader}]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$F{account_name}]]></textFieldExpression>
+            </textField>
+            <textField textAdjust="StretchHeight">
+                <reportElement style="HeaderText" x="58" y="0" width="294" height="14">
+                    <printWhenExpression><![CDATA[$V{isHeader}]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$F{account_name}]]></textFieldExpression>
+            </textField>
+            <textField isBlankWhenNull="true">
+                <reportElement style="DetailAmount" x="352" y="0" width="75" height="14">
+                    <printWhenExpression><![CDATA[!$V{isHeader}]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$F{khr_dr} == null || $F{khr_dr}.signum() == 0 ? null : $F{khr_dr}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="HeaderAmount" x="352" y="0" width="75" height="14">
+                    <printWhenExpression><![CDATA[$V{isHeader}]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$F{khr_dr} == null || $F{khr_dr}.signum() == 0 ? "-" : new java.text.DecimalFormat("#,##0.00").format($F{khr_dr})]]></textFieldExpression>
+            </textField>
+            <textField isBlankWhenNull="true">
+                <reportElement style="DetailAmount" x="427" y="0" width="75" height="14">
+                    <printWhenExpression><![CDATA[!$V{isHeader}]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$F{khr_cr} == null || $F{khr_cr}.signum() == 0 ? null : $F{khr_cr}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="HeaderAmount" x="427" y="0" width="75" height="14">
+                    <printWhenExpression><![CDATA[$V{isHeader}]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$F{khr_cr} == null || $F{khr_cr}.signum() == 0 ? "-" : new java.text.DecimalFormat("#,##0.00").format($F{khr_cr})]]></textFieldExpression>
+            </textField>
+            <textField isBlankWhenNull="true">
+                <reportElement style="DetailAmount" x="502" y="0" width="75" height="14">
+                    <printWhenExpression><![CDATA[!$V{isHeader}]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$F{usd_dr} == null || $F{usd_dr}.signum() == 0 ? null : $F{usd_dr}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="HeaderAmount" x="502" y="0" width="75" height="14">
+                    <printWhenExpression><![CDATA[$V{isHeader}]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$F{usd_dr} == null || $F{usd_dr}.signum() == 0 ? "-" : new java.text.DecimalFormat("#,##0.00").format($F{usd_dr})]]></textFieldExpression>
+            </textField>
+            <textField isBlankWhenNull="true">
+                <reportElement style="DetailAmount" x="577" y="0" width="75" height="14">
+                    <printWhenExpression><![CDATA[!$V{isHeader}]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$F{usd_cr} == null || $F{usd_cr}.signum() == 0 ? null : $F{usd_cr}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="HeaderAmount" x="577" y="0" width="75" height="14">
+                    <printWhenExpression><![CDATA[$V{isHeader}]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$F{usd_cr} == null || $F{usd_cr}.signum() == 0 ? "-" : new java.text.DecimalFormat("#,##0.00").format($F{usd_cr})]]></textFieldExpression>
+            </textField>
+            <textField isBlankWhenNull="true">
+                <reportElement style="DetailAmount" x="652" y="0" width="75" height="14">
+                    <printWhenExpression><![CDATA[!$V{isHeader}]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$F{base_dr} == null || $F{base_dr}.signum() == 0 ? null : $F{base_dr}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="HeaderAmount" x="652" y="0" width="75" height="14">
+                    <printWhenExpression><![CDATA[$V{isHeader}]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$F{base_dr} == null || $F{base_dr}.signum() == 0 ? "-" : new java.text.DecimalFormat("#,##0.00").format($F{base_dr})]]></textFieldExpression>
+            </textField>
+            <textField isBlankWhenNull="true">
+                <reportElement style="DetailAmount" x="727" y="0" width="75" height="14">
+                    <printWhenExpression><![CDATA[!$V{isHeader}]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$F{base_cr} == null || $F{base_cr}.signum() == 0 ? null : $F{base_cr}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="HeaderAmount" x="727" y="0" width="75" height="14">
+                    <printWhenExpression><![CDATA[$V{isHeader}]]></printWhenExpression>
+                </reportElement>
+                <textFieldExpression><![CDATA[$F{base_cr} == null || $F{base_cr}.signum() == 0 ? "-" : new java.text.DecimalFormat("#,##0.00").format($F{base_cr})]]></textFieldExpression>
+            </textField>
+        </band>
+    </detail>
+
+    <pageFooter>
+        <band height="16">
+            <textField>
+                <reportElement style="Label" x="0" y="2" width="300" height="12"/>
+                <textFieldExpression><![CDATA["Printed by " + $P{currentUserName}]]></textFieldExpression>
+            </textField>
+            <textField pattern="dd MMM yyyy HH:mm">
+                <reportElement style="Label" x="300" y="2" width="202" height="12"/>
+                <textElement textAlignment="Center"/>
+                <textFieldExpression><![CDATA[$P{currentDateTime}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="Label" x="502" y="2" width="270" height="12"/>
+                <textElement textAlignment="Right"/>
+                <textFieldExpression><![CDATA["Page " + $V{PAGE_NUMBER} + " of"]]></textFieldExpression>
+            </textField>
+            <textField evaluationTime="Report">
+                <reportElement style="Label" x="772" y="2" width="30" height="12"/>
+                <textFieldExpression><![CDATA[" " + $V{PAGE_NUMBER}]]></textFieldExpression>
+            </textField>
+        </band>
+    </pageFooter>
+
+    <summary>
+        <band height="160">
+            <staticText>
+                <reportElement style="TotalAmount" x="0" y="4" width="352" height="16"/>
+                <textElement textAlignment="Right"/>
+                <text><![CDATA[TOTAL]]></text>
+            </staticText>
+            <textField>
+                <reportElement style="TotalAmount" x="352" y="4" width="75" height="16"/>
+                <textFieldExpression><![CDATA[$V{total_khr_dr}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="TotalAmount" x="427" y="4" width="75" height="16"/>
+                <textFieldExpression><![CDATA[$V{total_khr_cr}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="TotalAmount" x="502" y="4" width="75" height="16"/>
+                <textFieldExpression><![CDATA[$V{total_usd_dr}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="TotalAmount" x="577" y="4" width="75" height="16"/>
+                <textFieldExpression><![CDATA[$V{total_usd_cr}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="TotalAmount" x="652" y="4" width="75" height="16"/>
+                <textFieldExpression><![CDATA[$V{total_base_dr}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="TotalAmount" x="727" y="4" width="75" height="16"/>
+                <textFieldExpression><![CDATA[$V{total_base_cr}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="DiffAmount" x="352" y="20" width="150" height="14"/>
+                <textFieldExpression><![CDATA[$V{total_khr_dr}.subtract($V{total_khr_cr}).signum() == 0 ? "Balanced" : "Difference " + new java.text.DecimalFormat("#,##0.00").format($V{total_khr_dr}.subtract($V{total_khr_cr}))]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="DiffAmount" x="502" y="20" width="150" height="14"/>
+                <textFieldExpression><![CDATA[$V{total_usd_dr}.subtract($V{total_usd_cr}).signum() == 0 ? "Balanced" : "Difference " + new java.text.DecimalFormat("#,##0.00").format($V{total_usd_dr}.subtract($V{total_usd_cr}))]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="DiffAmount" x="652" y="20" width="150" height="14"/>
+                <textFieldExpression><![CDATA[$V{total_base_dr}.subtract($V{total_base_cr}).signum() == 0 ? "Balanced" : "Difference " + new java.text.DecimalFormat("#,##0.00").format($V{total_base_dr}.subtract($V{total_base_cr}))]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="Label" x="0" y="20" width="352" height="14">
+                    <printWhenExpression><![CDATA[$V{missingRateAccounts}.intValue() > 0]]></printWhenExpression>
+                </reportElement>
+                <textElement textAlignment="Right"><font isBold="true"/></textElement>
+                <textFieldExpression><![CDATA[$V{missingRateAccounts} + " account(s) with a KHR balance are left out of BASE - USD (no KHR spot rate)"]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="SignLabel" x="0" y="40" width="260" height="16"/>
+                <text><![CDATA[Prepared By:]]></text>
+            </staticText>
+            <line>
+                <reportElement x="0" y="100" width="200" height="1"/>
+                <graphicElement><pen lineWidth="0.5"/></graphicElement>
+            </line>
+            <textField>
+                <reportElement style="SignText" x="0" y="104" width="260" height="16"/>
+                <textFieldExpression><![CDATA["Name : " + $P{preparedByName}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="SignText" x="0" y="120" width="260" height="16"/>
+                <textFieldExpression><![CDATA["Title : " + $P{preparedByTitle}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="SignText" x="0" y="136" width="260" height="16"/>
+                <textFieldExpression><![CDATA["Date : " + new java.text.SimpleDateFormat("dd-MMM-yyyy", java.util.Locale.ENGLISH).format($P{endDate})]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement style="SignLabel" x="420" y="40" width="260" height="16"/>
+                <text><![CDATA[Approved By:]]></text>
+            </staticText>
+            <line>
+                <reportElement x="420" y="100" width="200" height="1"/>
+                <graphicElement><pen lineWidth="0.5"/></graphicElement>
+            </line>
+            <textField>
+                <reportElement style="SignText" x="420" y="104" width="260" height="16"/>
+                <textFieldExpression><![CDATA["Name : " + $P{approvedByName}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="SignText" x="420" y="120" width="260" height="16"/>
+                <textFieldExpression><![CDATA["Title : " + $P{approvedByTitle}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement style="SignText" x="420" y="136" width="260" height="16"/>
+                <textFieldExpression><![CDATA["Date : " + new java.text.SimpleDateFormat("dd-MMM-yyyy", java.util.Locale.ENGLISH).format($P{endDate})]]></textFieldExpression>
+            </textField>
+        </band>
+    </summary>
+
+    <noData>
+        <band height="40">
+            <staticText>
+                <reportElement x="0" y="0" width="802" height="40"/>
+                <textElement textAlignment="Center" verticalAlignment="Middle"><font size="11"/></textElement>
+                <text><![CDATA[No GL accounts in the chart of accounts.]]></text>
+            </staticText>
+        </band>
+    </noData>
+</jasperReport>

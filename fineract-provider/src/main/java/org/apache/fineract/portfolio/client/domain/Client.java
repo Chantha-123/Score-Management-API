@@ -233,6 +233,20 @@ public class Client extends AbstractAuditableWithUTCDateTimeCustom {
     @JoinColumn(name = "birth_village_id", nullable = true)
     private Village birthVillage;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "education_cv_id", nullable = true)
+    private CodeValue education;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "marital_status_cv_id", nullable = true)
+    private CodeValue maritalStatus;
+
+    @Column(name = "firstname_kh", length = 100, nullable = true)
+    private String firstnameKh;
+
+    @Column(name = "lastname_kh", length = 100, nullable = true)
+    private String lastnameKh;
+
     public static Client createNew(final AppUser currentUser, final Office clientOffice, final Group clientParentGroup, final Staff staff,
             final Long savingsProductId, final CodeValue gender, final CodeValue clientType, final CodeValue clientClassification,
             final Integer legalForm, final Village village, final Village birthVillage, final JsonCommand command) {
@@ -571,6 +585,28 @@ public class Client extends AbstractAuditableWithUTCDateTimeCustom {
         if (command.isChangeInLongParameterNamed(ClientApiConstants.birthVillageIdParamName, birthVillageId())) {
             final Long newValue = command.longValueOfParameterNamed(ClientApiConstants.birthVillageIdParamName);
             actualChanges.put(ClientApiConstants.birthVillageIdParamName, newValue);
+        }
+
+        if (command.isChangeInLongParameterNamed(ClientApiConstants.educationIdParamName, educationId())) {
+            final Long newValue = command.longValueOfParameterNamed(ClientApiConstants.educationIdParamName);
+            actualChanges.put(ClientApiConstants.educationIdParamName, newValue);
+        }
+
+        if (command.isChangeInLongParameterNamed(ClientApiConstants.maritalStatusIdParamName, maritalStatusId())) {
+            final Long newValue = command.longValueOfParameterNamed(ClientApiConstants.maritalStatusIdParamName);
+            actualChanges.put(ClientApiConstants.maritalStatusIdParamName, newValue);
+        }
+
+        if (command.isChangeInStringParameterNamed(ClientApiConstants.firstnameKhParamName, this.firstnameKh)) {
+            final String newValue = command.stringValueOfParameterNamed(ClientApiConstants.firstnameKhParamName);
+            actualChanges.put(ClientApiConstants.firstnameKhParamName, newValue);
+            this.firstnameKh = StringUtils.defaultIfBlank(StringUtils.trim(newValue), null);
+        }
+
+        if (command.isChangeInStringParameterNamed(ClientApiConstants.lastnameKhParamName, this.lastnameKh)) {
+            final String newValue = command.stringValueOfParameterNamed(ClientApiConstants.lastnameKhParamName);
+            actualChanges.put(ClientApiConstants.lastnameKhParamName, newValue);
+            this.lastnameKh = StringUtils.defaultIfBlank(StringUtils.trim(newValue), null);
         }
 
         if (command.isChangeInIntegerParameterNamed(ClientApiConstants.legalFormIdParamName, this.getLegalForm())) {
@@ -989,6 +1025,27 @@ public class Client extends AbstractAuditableWithUTCDateTimeCustom {
 
     public void updateBirthVillage(final Village birthVillage) {
         this.birthVillage = birthVillage;
+    }
+
+    public Long educationId() {
+        return this.education != null ? this.education.getId() : null;
+    }
+
+    public void updateEducation(final CodeValue education) {
+        this.education = education;
+    }
+
+    public Long maritalStatusId() {
+        return this.maritalStatus != null ? this.maritalStatus.getId() : null;
+    }
+
+    public void updateMaritalStatus(final CodeValue maritalStatus) {
+        this.maritalStatus = maritalStatus;
+    }
+
+    public void updateKhmerNames(final String firstnameKh, final String lastnameKh) {
+        this.firstnameKh = StringUtils.defaultIfBlank(StringUtils.trim(firstnameKh), null);
+        this.lastnameKh = StringUtils.defaultIfBlank(StringUtils.trim(lastnameKh), null);
     }
 
     public LocalDate dateOfBirth() {

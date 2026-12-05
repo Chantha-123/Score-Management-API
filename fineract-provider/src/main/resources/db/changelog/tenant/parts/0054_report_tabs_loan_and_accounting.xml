@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements. See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership. The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.1.xsd">
+
+    <!-- Report tabs: the Loan and Accounting tabs list only the reports below. The tabs read the reportCategoryList /
+         FullReportList parameter SQL, which returns rows with use_report = true; the others are hidden with
+         use_report = false. Hidden reports are not deleted and still run by name, e.g. the loan transaction receipts
+         from the loan account page (like "Loan Repayment Schedule Khmer", which was never listed). To show one again,
+         set its use_report back to true (System > Manage Reports > Edit > Use Report). -->
+    <changeSet author="fineract" id="1">
+        <update tableName="stretchy_report">
+            <column name="use_report" valueBoolean="false"/>
+            <where>report_type = 'Jasper' AND report_category = 'Loan'
+                AND report_name NOT IN ('Active Loans - Details(Pentaho)', 'Expected Payments By Date - Basic(Pentaho)', 'Loan Collection')</where>
+        </update>
+        <update tableName="stretchy_report">
+            <column name="use_report" valueBoolean="true"/>
+            <where>report_type = 'Jasper' AND report_category = 'Loan'
+                AND report_name IN ('Active Loans - Details(Pentaho)', 'Expected Payments By Date - Basic(Pentaho)', 'Loan Collection')</where>
+        </update>
+    </changeSet>
+
+    <changeSet author="fineract" id="2">
+        <update tableName="stretchy_report">
+            <column name="use_report" valueBoolean="false"/>
+            <where>report_type = 'Jasper' AND report_category = 'Accounting'
+                AND report_name NOT IN ('Trial Balance KHR USD', 'Balance Sheet KHR USD', 'Income Statement KHR USD', 'GeneralLedgerReport')</where>
+        </update>
+        <update tableName="stretchy_report">
+            <column name="use_report" valueBoolean="true"/>
+            <where>report_type = 'Jasper' AND report_category = 'Accounting'
+                AND report_name IN ('Trial Balance KHR USD', 'Balance Sheet KHR USD', 'Income Statement KHR USD', 'GeneralLedgerReport')</where>
+        </update>
+    </changeSet>
+
+    <!-- All Reports tab (FullReportList, Jasper rows only): show only the Loan, Accounting and Client reports.
+         Fund is the only other category with Jasper reports, so it is hidden (this also empties the Fund tab). -->
+    <changeSet author="fineract" id="3">
+        <update tableName="stretchy_report">
+            <column name="use_report" valueBoolean="false"/>
+            <where>report_type = 'Jasper' AND report_category NOT IN ('Loan', 'Accounting', 'Client')</where>
+        </update>
+    </changeSet>
+</databaseChangeLog>

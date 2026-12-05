@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements. See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership. The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.1.xsd">
+
+    <!-- Trial balance in the finance TB sheet layout (KHR, USD and BASE - USD debit/credit, header subtotals, signatures);
+         runs from reports/trial-balance-khr-usd.jrxml. The period-movement "Trial Balance" report is kept as it is. -->
+    <changeSet author="fineract" id="1">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM stretchy_report WHERE report_name = 'Trial Balance KHR USD'</sqlCheck>
+        </preConditions>
+        <insert tableName="stretchy_report">
+            <column name="report_name" value="Trial Balance KHR USD"/>
+            <column name="report_type" value="Jasper"/>
+            <column name="report_category" value="Accounting"/>
+            <column name="description" value="Cumulative trial balance as on a date with KHR, USD and BASE - USD debit/credit columns and header subtotals, for an office (1 = all offices) (R_officeId, R_endDate)"/>
+            <column name="core_report" valueBoolean="false"/>
+            <column name="use_report" valueBoolean="true"/>
+            <column name="self_service_user_report" valueBoolean="false"/>
+        </insert>
+    </changeSet>
+
+    <changeSet author="fineract" id="2">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM m_permission WHERE code = 'READ_Trial Balance KHR USD'</sqlCheck>
+        </preConditions>
+        <insert tableName="m_permission">
+            <column name="grouping" value="report"/>
+            <column name="code" value="READ_Trial Balance KHR USD"/>
+            <column name="entity_name" value="Trial Balance KHR USD"/>
+            <column name="action_name" value="READ"/>
+            <column name="can_maker_checker" valueBoolean="false"/>
+        </insert>
+    </changeSet>
+
+    <!-- The template reads the parameter_variable of each linked stretchy_parameter: officeId and endDate -->
+    <changeSet author="fineract" id="3">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM stretchy_report_parameter rp JOIN stretchy_report r ON r.id = rp.report_id JOIN stretchy_parameter p ON p.id = rp.parameter_id WHERE r.report_name = 'Trial Balance KHR USD' AND p.parameter_name = 'OfficeIdSelectOne'</sqlCheck>
+            <sqlCheck expectedResult="1">SELECT COUNT(*) FROM stretchy_report WHERE report_name = 'Trial Balance KHR USD'</sqlCheck>
+            <sqlCheck expectedResult="1">SELECT COUNT(*) FROM stretchy_parameter WHERE parameter_name = 'OfficeIdSelectOne'</sqlCheck>
+        </preConditions>
+        <insert tableName="stretchy_report_parameter">
+            <column name="report_id" valueComputed="(SELECT id FROM stretchy_report WHERE report_name = 'Trial Balance KHR USD')"/>
+            <column name="parameter_id" valueComputed="(SELECT id FROM stretchy_parameter WHERE parameter_name = 'OfficeIdSelectOne')"/>
+            <column name="report_parameter_name" value="officeId"/>
+        </insert>
+    </changeSet>
+    <changeSet author="fineract" id="4">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM stretchy_report_parameter rp JOIN stretchy_report r ON r.id = rp.report_id JOIN stretchy_parameter p ON p.id = rp.parameter_id WHERE r.report_name = 'Trial Balance KHR USD' AND p.parameter_name = 'endDateSelect'</sqlCheck>
+            <sqlCheck expectedResult="1">SELECT COUNT(*) FROM stretchy_report WHERE report_name = 'Trial Balance KHR USD'</sqlCheck>
+            <sqlCheck expectedResult="1">SELECT COUNT(*) FROM stretchy_parameter WHERE parameter_name = 'endDateSelect'</sqlCheck>
+        </preConditions>
+        <insert tableName="stretchy_report_parameter">
+            <column name="report_id" valueComputed="(SELECT id FROM stretchy_report WHERE report_name = 'Trial Balance KHR USD')"/>
+            <column name="parameter_id" valueComputed="(SELECT id FROM stretchy_parameter WHERE parameter_name = 'endDateSelect')"/>
+            <column name="report_parameter_name" value="endDate"/>
+        </insert>
+    </changeSet>
+</databaseChangeLog>

@@ -59,8 +59,18 @@ public class ClientApiConstants {
     public static final String CLIENT_WITHDRAW_REASON = "ClientWithdrawReason";
 
     public static final String GENDER = "Gender";
-    public static final String CLIENT_TYPE = "ClientType";
-    public static final String CLIENT_CLASSIFICATION = "ClientClassification";
+    public static final String EDUCATION = "Education";
+    public static final String MARITAL_STATUS_CODE = "MARITAL STATUS";
+    // Shown as "Business Type" / "Sub-Business Type"; m_code rows renamed by migration 0049
+    public static final String CLIENT_TYPE = "Business Type";
+    public static final String CLIENT_CLASSIFICATION = "Sub-Business Type";
+    // Each Business Type value has its own code holding its sub-types, named "Sub-Business Type - <Business Type
+    // value>"
+    public static final String SUB_BUSINESS_TYPE_CODE_PREFIX = "Sub-Business Type - ";
+
+    public static String subBusinessTypeCodeName(final String businessTypeLabel) {
+        return SUB_BUSINESS_TYPE_CODE_PREFIX + businessTypeLabel;
+    }
 
     public static final String CLIENT_NON_PERSON_CONSTITUTION = "Constitution";
     public static final String CLIENT_NON_PERSON_MAIN_BUSINESS_LINE = "Main Business Line";
@@ -72,6 +82,7 @@ public class ClientApiConstants {
     public static final String familyMembers = "familyMembers";
     public static final String MARITALSTATUS = "MARITALSTATUS";
     public static final String maritalStatusIdParamName = "maritalStatusId";
+    public static final String maritalStatusParamName = "maritalStatus";
 
     public static final String CLIENT_TYPE_INDIVIDUAL = "Individual";
 
@@ -109,6 +120,10 @@ public class ClientApiConstants {
     public static final String dateOfBirthParamName = "dateOfBirth";
     public static final String genderIdParamName = "genderId";
     public static final String genderParamName = "gender";
+    public static final String firstnameKhParamName = "firstnameKh";
+    public static final String lastnameKhParamName = "lastnameKh";
+    public static final String educationIdParamName = "educationId";
+    public static final String educationParamName = "education";
     public static final String clientTypeIdParamName = "clientTypeId";
     public static final String clientTypeParamName = "clientType";
     public static final String clientClassificationIdParamName = "clientClassificationId";
@@ -197,7 +212,8 @@ public class ClientApiConstants {
             officeNameParamName, transferToOfficeIdParamName, transferToOfficeNameParamName, hierarchyParamName, imageIdParamName,
             imagePresentParamName, staffIdParamName, staffNameParamName, timelineParamName, groupsParamName, officeOptionsParamName,
             staffOptionsParamName, dateOfBirthParamName, genderParamName, clientTypeParamName, clientClassificationParamName,
-            legalFormParamName, clientNonPersonDetailsParamName, isStaffParamName));
+            legalFormParamName, clientNonPersonDetailsParamName, isStaffParamName, educationParamName, maritalStatusParamName,
+            firstnameKhParamName, lastnameKhParamName));
 
     protected static final Set<String> CLIENT_CHARGES_RESPONSE_DATA_PARAMETERS = new HashSet<>(Arrays.asList(chargeIdParamName,
             clientIdParamName, chargeNameParamName, penaltyParamName, chargeTimeTypeParamName, dueAsOfDateParamName,

@@ -86,7 +86,7 @@ public class AccountingRuleApiResource {
     private static final Set<String> RESPONSE_DATA_PARAMETERS = new HashSet<>(
             Arrays.asList("id", "officeId", "officeName", "accountToDebitId", "accountToCreditId", "name", "description", "systemDefined",
                     "allowedCreditTagOptions", "allowedDebitTagOptions", "debitTags", "creditTags", "creditAccounts", "debitAccounts",
-                    "allowMultipleCreditEntries", "allowMultipleDebitEntries", "tag"));
+                    "allowMultipleCreditEntries", "allowMultipleDebitEntries", "tag", "debitLines", "creditLines"));
 
     private final String resourceNameForPermission = "ACCOUNTINGRULE";
 

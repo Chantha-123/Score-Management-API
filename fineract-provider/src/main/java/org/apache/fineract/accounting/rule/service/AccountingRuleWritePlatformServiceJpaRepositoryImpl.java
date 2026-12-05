@@ -33,6 +33,7 @@ import org.apache.fineract.accounting.glaccount.domain.GLAccount;
 import org.apache.fineract.accounting.glaccount.domain.GLAccountRepositoryWrapper;
 import org.apache.fineract.accounting.journalentry.domain.JournalEntryType;
 import org.apache.fineract.accounting.rule.api.AccountingRuleJsonInputParams;
+import org.apache.fineract.accounting.rule.command.AccountingRuleLineCommand;
 import org.apache.fineract.accounting.rule.domain.AccountingRule;
 import org.apache.fineract.accounting.rule.domain.AccountingRuleRepository;
 import org.apache.fineract.accounting.rule.domain.AccountingRuleRepositoryWrapper;
@@ -75,7 +76,8 @@ public class AccountingRuleWritePlatformServiceJpaRepositoryImpl implements Acco
             final NonTransientDataAccessException dve) {
         if (realCause.getMessage().contains("accounting_rule_name_unique")) {
             throw new AccountingRuleDuplicateException(command.stringValueOfParameterNamed(AccountingRuleJsonInputParams.NAME.getValue()));
-        } else if (realCause.getMessage().contains("UNIQUE_ACCOUNT_RULE_TAGS")) {
+        } else if (realCause.getMessage().contains("UNIQUE_ACCOUNT_RULE_TAGS")
+                || realCause.getMessage().contains("uq_acc_accounting_rule_line_rule_account_type")) {
             throw new AccountingRuleDuplicateException();
         }
 
@@ -117,6 +119,10 @@ public class AccountingRuleWritePlatformServiceJpaRepositoryImpl implements Acco
         final Set<String> incomingCreditTags = creditTags == null ? new HashSet<String>() : new HashSet<>(Arrays.asList(creditTags));
         final Long accountToDebitId = command.longValueOfParameterNamed(AccountingRuleJsonInputParams.ACCOUNT_TO_DEBIT.getValue());
         final Long accountToCreditId = command.longValueOfParameterNamed(AccountingRuleJsonInputParams.ACCOUNT_TO_CREDIT.getValue());
+        final List<AccountingRuleLineCommand> debitLines = this.fromApiJsonDeserializer.extractRuleLines(command.json(),
+                AccountingRuleJsonInputParams.DEBIT_LINES.getValue());
+        final List<AccountingRuleLineCommand> creditLines = this.fromApiJsonDeserializer.extractRuleLines(command.json(),
+                AccountingRuleJsonInputParams.CREDIT_LINES.getValue());
 
         boolean allowMultipleCreditEntries = false;
         boolean allowMultipleDebitEntries = false;
@@ -124,7 +130,9 @@ public class AccountingRuleWritePlatformServiceJpaRepositoryImpl implements Acco
         GLAccount creditAccount = null;
         List<AccountingTagRule> accountingTagRules = new ArrayList<>();
 
-        if ((accountToDebitId != null && debitTags != null) || (accountToDebitId == null && debitTags == null)) {
+        if (debitLines != null) {
+            // template lines: validated as the only debit mode by the deserializer
+        } else if ((accountToDebitId != null && debitTags != null) || (accountToDebitId == null && debitTags == null)) {
             throw new AccountingRuleDataException(AccountingRuleJsonInputParams.ACCOUNT_TO_DEBIT.getValue(),
                     AccountingRuleJsonInputParams.DEBIT_ACCOUNT_TAGS.getValue());
         } else if (accountToDebitId != null) {
@@ -135,7 +143,9 @@ public class AccountingRuleWritePlatformServiceJpaRepositoryImpl implements Acco
                     .booleanPrimitiveValueOfParameterNamed(AccountingRuleJsonInputParams.ALLOW_MULTIPLE_DEBIT_ENTRIES.getValue());
         }
 
-        if ((accountToCreditId != null && creditTags != null) || (accountToCreditId == null && creditTags == null)) {
+        if (creditLines != null) {
+            // template lines: validated as the only credit mode by the deserializer
+        } else if ((accountToCreditId != null && creditTags != null) || (accountToCreditId == null && creditTags == null)) {
             throw new AccountingRuleDataException(AccountingRuleJsonInputParams.ACCOUNT_TO_CREDIT.getValue(),
                     AccountingRuleJsonInputParams.CREDIT_ACCOUNT_TAGS.getValue());
         } else if (accountToCreditId != null) {
@@ -149,6 +159,8 @@ public class AccountingRuleWritePlatformServiceJpaRepositoryImpl implements Acco
         final AccountingRule accountingRule = AccountingRule.fromJson(office, debitAccount, creditAccount, command,
                 allowMultipleCreditEntries, allowMultipleDebitEntries);
         accountingRule.updateAccountingRuleForTags(accountingTagRules);
+        addRuleLines(accountingRule, debitLines, JournalEntryType.DEBIT);
+        addRuleLines(accountingRule, creditLines, JournalEntryType.CREDIT);
 
         return accountingRule;
     }
@@ -208,8 +220,23 @@ public class AccountingRuleWritePlatformServiceJpaRepositoryImpl implements Acco
                         .booleanPrimitiveValueOfParameterNamed(AccountingRuleJsonInputParams.ALLOW_MULTIPLE_DEBIT_ENTRIES.getValue());
             }
 
+            final List<AccountingRuleLineCommand> debitLines = this.fromApiJsonDeserializer.extractRuleLines(command.json(),
+                    AccountingRuleJsonInputParams.DEBIT_LINES.getValue());
+            final List<AccountingRuleLineCommand> creditLines = this.fromApiJsonDeserializer.extractRuleLines(command.json(),
+                    AccountingRuleJsonInputParams.CREDIT_LINES.getValue());
+
             final AccountingRule accountingRule = this.accountingRuleRepositoryWrapper.findOneWithNotFoundDetection(accountingRuleId);
             final Map<String, Object> changesOnly = accountingRule.update(command);
+
+            // Switching a side to a single account or tags drops that side's template lines.
+            if ((accountToDebitId != null || (debitTags != null && debitTags.length > 0))
+                    && accountingRule.removeRuleLines(JournalEntryType.DEBIT)) {
+                changesOnly.put(AccountingRuleJsonInputParams.DEBIT_LINES.getValue(), null);
+            }
+            if ((accountToCreditId != null || (creditTags != null && creditTags.length > 0))
+                    && accountingRule.removeRuleLines(JournalEntryType.CREDIT)) {
+                changesOnly.put(AccountingRuleJsonInputParams.CREDIT_LINES.getValue(), null);
+            }
 
             if (accountToDebitId != null && changesOnly.containsKey(AccountingRuleJsonInputParams.ACCOUNT_TO_DEBIT.getValue())) {
                 final GLAccount accountToDebit = this.accountRepositoryWrapper.findOneWithNotFoundDetection(accountToDebitId);
@@ -258,6 +285,15 @@ public class AccountingRuleWritePlatformServiceJpaRepositoryImpl implements Acco
                 }
             }
 
+            if (debitLines != null) {
+                replaceRuleLines(accountingRule, debitLines, JournalEntryType.DEBIT);
+                changesOnly.put(AccountingRuleJsonInputParams.DEBIT_LINES.getValue(), debitLines.size());
+            }
+            if (creditLines != null) {
+                replaceRuleLines(accountingRule, creditLines, JournalEntryType.CREDIT);
+                changesOnly.put(AccountingRuleJsonInputParams.CREDIT_LINES.getValue(), creditLines.size());
+            }
+
             if (officeId != null && changesOnly.containsKey(AccountingRuleJsonInputParams.OFFICE_ID.getValue())) {
                 final Office userOffice = this.officeRepositoryWrapper.findOneWithNotFoundDetection(officeId);
                 accountingRule.setOffice(userOffice);
@@ -275,6 +311,29 @@ public class AccountingRuleWritePlatformServiceJpaRepositoryImpl implements Acco
             return CommandProcessingResult.empty();
         }
 
+    }
+
+    private void addRuleLines(final AccountingRule accountingRule, final List<AccountingRuleLineCommand> lines, final JournalEntryType type) {
+        if (lines == null) {
+            return;
+        }
+        for (final AccountingRuleLineCommand line : lines) {
+            final GLAccount glAccount = this.accountRepositoryWrapper.findOneWithNotFoundDetection(line.getGlAccountId());
+            accountingRule.addRuleLine(glAccount, type, line.getDefaultAmount());
+        }
+    }
+
+    /**
+     * Replaces one side's template lines and makes lines the only mode of that side. The old lines are flushed out first so the
+     * unique (rule, account, side) constraint does not fire when an account is kept.
+     */
+    private void replaceRuleLines(final AccountingRule accountingRule, final List<AccountingRuleLineCommand> lines,
+            final JournalEntryType type) {
+        accountingRule.clearSingleAccountAndTags(type);
+        if (accountingRule.removeRuleLines(type)) {
+            this.accountingRuleRepository.saveAndFlush(accountingRule);
+        }
+        addRuleLines(accountingRule, lines, type);
     }
 
     private Set<String> determineCreditTagToAddAndRemoveOldTags(final String[] creditOrDebitTags, final JournalEntryType type,

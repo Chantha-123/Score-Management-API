@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements. See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership. The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.1.xsd">
+
+    <!--
+        Bilingual dropdowns: m_code_value.code_value = English name, m_code_value.code_description = Khmer name.
+        Values that are replaced are deactivated (is_active = false), never deleted, because existing client
+        identifiers / family members may still reference them. Inactive values are hidden from dropdowns.
+        New values are inserted only if they do not already exist, so the changesets are safe on edited databases.
+    -->
+
+    <!-- ===================== Customer Identifier ===================== -->
+    <changeSet author="fineract" id="0047-customer-identifier-khmer">
+        <update tableName="m_code_value">
+            <column name="code_value" value="Identification Card"/>
+            <column name="code_description" value="អត្តសញ្ញាណប័ណ្ណ"/>
+            <column name="order_position" valueNumeric="1"/>
+            <where>code_value = 'Id' AND code_id = (SELECT id FROM m_code WHERE code_name = 'Customer Identifier')</where>
+        </update>
+        <update tableName="m_code_value">
+            <column name="code_value" value="Others"/>
+            <column name="code_description" value="ផ្សេងៗ"/>
+            <column name="order_position" valueNumeric="5"/>
+            <where>code_value = 'Any Other Id Type' AND code_id = (SELECT id FROM m_code WHERE code_name = 'Customer Identifier')</where>
+        </update>
+        <update tableName="m_code_value">
+            <column name="is_active" valueBoolean="false"/>
+            <column name="order_position" valueNumeric="90"/>
+            <where>code_value IN ('Passport', 'Drivers License') AND code_id = (SELECT id FROM m_code WHERE code_name = 'Customer Identifier')</where>
+        </update>
+        <sql>
+            INSERT INTO m_code_value (code_id, code_value, code_description, order_position, is_active, is_mandatory)
+            SELECT c.id, 'Family Book', 'សៀវភៅគ្រួសារ', 2, true, false FROM m_code c
+            WHERE c.code_name = 'Customer Identifier'
+              AND NOT EXISTS (SELECT 1 FROM m_code_value v WHERE v.code_id = c.id AND v.code_value = 'Family Book');
+
+            INSERT INTO m_code_value (code_id, code_value, code_description, order_position, is_active, is_mandatory)
+            SELECT c.id, 'Residence Book', 'សៀវភៅស្នាក់នៅ', 3, true, false FROM m_code c
+            WHERE c.code_name = 'Customer Identifier'
+              AND NOT EXISTS (SELECT 1 FROM m_code_value v WHERE v.code_id = c.id AND v.code_value = 'Residence Book');
+
+            INSERT INTO m_code_value (code_id, code_value, code_description, order_position, is_active, is_mandatory)
+            SELECT c.id, 'Birth Certificate', 'សំបុត្រកំណើត', 4, true, false FROM m_code c
+            WHERE c.code_name = 'Customer Identifier'
+              AND NOT EXISTS (SELECT 1 FROM m_code_value v WHERE v.code_id = c.id AND v.code_value = 'Birth Certificate');
+        </sql>
+    </changeSet>
+
+    <!-- ===================== MARITAL STATUS ===================== -->
+    <changeSet author="fineract" id="0047-marital-status-khmer">
+        <update tableName="m_code_value">
+            <column name="code_value" value="Married"/>
+            <column name="code_description" value="រៀបការ"/>
+            <column name="order_position" valueNumeric="1"/>
+            <where>code_value = 'MARRIED' AND code_id = (SELECT id FROM m_code WHERE code_name = 'MARITAL STATUS')</where>
+        </update>
+        <update tableName="m_code_value">
+            <column name="code_value" value="Single"/>
+            <column name="code_description" value="លីវ"/>
+            <column name="order_position" valueNumeric="2"/>
+            <where>code_value = 'SINGLE' AND code_id = (SELECT id FROM m_code WHERE code_name = 'MARITAL STATUS')</where>
+        </update>
+        <update tableName="m_code_value">
+            <column name="code_value" value="Widower"/>
+            <column name="code_description" value="មេម៉ាយ-ពោះម៉ាយ"/>
+            <column name="order_position" valueNumeric="3"/>
+            <where>code_value = 'WIDOWED' AND code_id = (SELECT id FROM m_code WHERE code_name = 'MARITAL STATUS')</where>
+        </update>
+        <update tableName="m_code_value">
+            <column name="code_value" value="Divorced"/>
+            <column name="code_description" value="បែកគ្នា"/>
+            <column name="order_position" valueNumeric="4"/>
+            <where>code_value = 'DIVORCED' AND code_id = (SELECT id FROM m_code WHERE code_name = 'MARITAL STATUS')</where>
+        </update>
+        <update tableName="m_code_value">
+            <column name="code_value" value="Other"/>
+            <column name="code_description" value="ផ្សេងៗ"/>
+            <column name="order_position" valueNumeric="5"/>
+            <where>code_value = 'OTHER' AND code_id = (SELECT id FROM m_code WHERE code_name = 'MARITAL STATUS')</where>
+        </update>
+        <update tableName="m_code_value">
+            <column name="is_active" valueBoolean="false"/>
+            <column name="order_position" valueNumeric="90"/>
+            <where>code_value = 'SEPARATED' AND code_id = (SELECT id FROM m_code WHERE code_name = 'MARITAL STATUS')</where>
+        </update>
+    </changeSet>
+
+    <!-- ===================== LoanPurpose (sectors) ===================== -->
+    <changeSet author="fineract" id="0047-loan-purpose-khmer">
+        <sql>
+            INSERT INTO m_code_value (code_id, code_value, code_description, order_position, is_active, is_mandatory)
+            SELECT c.id, 'Agriculture', 'កសិកម្ម', 1, true, false FROM m_code c
+            WHERE c.code_name = 'LoanPurpose'
+              AND NOT EXISTS (SELECT 1 FROM m_code_value v WHERE v.code_id = c.id AND v.code_value = 'Agriculture');
+
+            INSERT INTO m_code_value (code_id, code_value, code_description, order_position, is_active, is_mandatory)
+            SELECT c.id, 'Construction', 'ការសាងសង់', 2, true, false FROM m_code c
+            WHERE c.code_name = 'LoanPurpose'
+              AND NOT EXISTS (SELECT 1 FROM m_code_value v WHERE v.code_id = c.id AND v.code_value = 'Construction');
+
+            INSERT INTO m_code_value (code_id, code_value, code_description, order_position, is_active, is_mandatory)
+            SELECT c.id, 'Household - Family', 'គ្រួសារ', 3, true, false FROM m_code c
+            WHERE c.code_name = 'LoanPurpose'
+              AND NOT EXISTS (SELECT 1 FROM m_code_value v WHERE v.code_id = c.id AND v.code_value = 'Household - Family');
+
+            INSERT INTO m_code_value (code_id, code_value, code_description, order_position, is_active, is_mandatory)
+            SELECT c.id, 'Service', 'សេវាកម្ម', 4, true, false FROM m_code c
+            WHERE c.code_name = 'LoanPurpose'
+              AND NOT EXISTS (SELECT 1 FROM m_code_value v WHERE v.code_id = c.id AND v.code_value = 'Service');
+
+            INSERT INTO m_code_value (code_id, code_value, code_description, order_position, is_active, is_mandatory)
+            SELECT c.id, 'Trade and Commerce', 'ពាណិជ្ជកម្ម &amp; ជំនួញ', 5, true, false FROM m_code c
+            WHERE c.code_name = 'LoanPurpose'
+              AND NOT EXISTS (SELECT 1 FROM m_code_value v WHERE v.code_id = c.id AND v.code_value = 'Trade and Commerce');
+
+            INSERT INTO m_code_value (code_id, code_value, code_description, order_position, is_active, is_mandatory)
+            SELECT c.id, 'Transportation', 'ការដឹកជញ្ជូន', 6, true, false FROM m_code c
+            WHERE c.code_name = 'LoanPurpose'
+              AND NOT EXISTS (SELECT 1 FROM m_code_value v WHERE v.code_id = c.id AND v.code_value = 'Transportation');
+
+            INSERT INTO m_code_value (code_id, code_value, code_description, order_position, is_active, is_mandatory)
+            SELECT c.id, 'Other Categories', 'ផ្សេងៗ', 7, true, false FROM m_code c
+            WHERE c.code_name = 'LoanPurpose'
+              AND NOT EXISTS (SELECT 1 FROM m_code_value v WHERE v.code_id = c.id AND v.code_value = 'Other Categories');
+        </sql>
+    </changeSet>
+
+    <!-- ===================== Education (new code) ===================== -->
+    <changeSet author="fineract" id="0047-education-code">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM m_code WHERE code_name = 'Education'</sqlCheck>
+        </preConditions>
+        <insert tableName="m_code">
+            <column name="code_name" value="Education"/>
+            <column name="is_system_defined" valueBoolean="true"/>
+        </insert>
+    </changeSet>
+
+    <changeSet author="fineract" id="0047-education-code-values">
+        <sql>
+            INSERT INTO m_code_value (code_id, code_value, code_description, order_position, is_active, is_mandatory)
+            SELECT c.id, 'Primary School', 'បឋមសិក្សា', 1, true, false FROM m_code c
+            WHERE c.code_name = 'Education'
+              AND NOT EXISTS (SELECT 1 FROM m_code_value v WHERE v.code_id = c.id AND v.code_value = 'Primary School');
+
+            INSERT INTO m_code_value (code_id, code_value, code_description, order_position, is_active, is_mandatory)
+            SELECT c.id, 'Secondary School', 'អនុវិទ្យាល័យ', 2, true, false FROM m_code c
+            WHERE c.code_name = 'Education'
+              AND NOT EXISTS (SELECT 1 FROM m_code_value v WHERE v.code_id = c.id AND v.code_value = 'Secondary School');
+
+            INSERT INTO m_code_value (code_id, code_value, code_description, order_position, is_active, is_mandatory)
+            SELECT c.id, 'High School', 'វិទ្យាល័យ', 3, true, false FROM m_code c
+            WHERE c.code_name = 'Education'
+              AND NOT EXISTS (SELECT 1 FROM m_code_value v WHERE v.code_id = c.id AND v.code_value = 'High School');
+
+            INSERT INTO m_code_value (code_id, code_value, code_description, order_position, is_active, is_mandatory)
+            SELECT c.id, 'Bachelor Degree', 'បរិញ្ញាប័ត្រ', 4, true, false FROM m_code c
+            WHERE c.code_name = 'Education'
+              AND NOT EXISTS (SELECT 1 FROM m_code_value v WHERE v.code_id = c.id AND v.code_value = 'Bachelor Degree');
+
+            INSERT INTO m_code_value (code_id, code_value, code_description, order_position, is_active, is_mandatory)
+            SELECT c.id, 'Master Degree', 'កម្រិតអនុបណ្ឌិត', 5, true, false FROM m_code c
+            WHERE c.code_name = 'Education'
+              AND NOT EXISTS (SELECT 1 FROM m_code_value v WHERE v.code_id = c.id AND v.code_value = 'Master Degree');
+
+            INSERT INTO m_code_value (code_id, code_value, code_description, order_position, is_active, is_mandatory)
+            SELECT c.id, 'Doctoral Degree', 'សញ្ញាប័ត្របណ្ឌិត', 6, true, false FROM m_code c
+            WHERE c.code_name = 'Education'
+              AND NOT EXISTS (SELECT 1 FROM m_code_value v WHERE v.code_id = c.id AND v.code_value = 'Doctoral Degree');
+
+            INSERT INTO m_code_value (code_id, code_value, code_description, order_position, is_active, is_mandatory)
+            SELECT c.id, 'Not Study', 'មិនសិក្សា', 7, true, false FROM m_code c
+            WHERE c.code_name = 'Education'
+              AND NOT EXISTS (SELECT 1 FROM m_code_value v WHERE v.code_id = c.id AND v.code_value = 'Not Study');
+        </sql>
+    </changeSet>
+
+    <!-- Client education level (FK to the "Education" code value) -->
+    <changeSet author="fineract" id="0047-client-education-column">
+        <addColumn tableName="m_client">
+            <column name="education_cv_id" type="INT"/>
+        </addColumn>
+        <addForeignKeyConstraint baseTableName="m_client" baseColumnNames="education_cv_id" constraintName="fk_m_client_education_m_code_value"
+                                 referencedTableName="m_code_value" referencedColumnNames="id" onDelete="RESTRICT" onUpdate="RESTRICT"/>
+    </changeSet>
+
+</databaseChangeLog>
