@@ -138,6 +138,8 @@ The dump contains real customer data, so don't commit or share it.
   use this only on a trusted network.
 - **Updating:** on the build machine, run `build-images.ps1 -Tag <new version> -Push`.
   On the laptop, set `IMAGE_TAG=<new version>` in `.env` and run `start.ps1`.
-  The start script pulls the new images and recreates the containers. Data
-  volumes are kept, and new migrations run on start. If you re-pushed the same
-  tag, run `start.ps1 -Action pull` first.
+  The start script pulls the new API and UI images and recreates only those
+  containers. The database container keeps the image it already runs, so an
+  update never touches it (to change it on purpose, set `DB_IMAGE_TAG` in `.env`).
+  Data volumes are kept, and new migrations run on start. If you re-pushed the
+  same tag, run `start.ps1 -Action pull` first.

@@ -1,5 +1,7 @@
 #!/bin/sh
 # Starts the test stack on a Linux/macOS laptop.  Usage: ./start.sh [up|down|ps|logs|pull|load]
+# Updating: set IMAGE_TAG in .env and run again. Only the API and UI images change; the database keeps
+# its current image (set DB_IMAGE_TAG in .env to change it on purpose).
 set -eu
 cd "$(dirname "$0")"
 action="${1:-up}"
@@ -14,11 +16,28 @@ envval() { v=$(grep "^$1=" .env | head -n1 | cut -d= -f2-); echo "${v:-$2}"; }
 
 repo=$(envval IMAGE_REPO pichoudam/mini_pawnshop_v1); tag=$(envval IMAGE_TAG "")
 [ -n "$tag" ] || { echo "Set IMAGE_TAG in .env to the pushed version (e.g. IMAGE_TAG=1.0.0)." >&2; exit 1; }
-missing_images() {
+
+# IMAGE_TAG updates only the API and UI. The database image is ignored on updates: unless DB_IMAGE_TAG
+# is set in .env, keep the db-<tag> the existing db container runs (first install: db-IMAGE_TAG).
+dbtag=$(envval DB_IMAGE_TAG "")
+if [ -z "$dbtag" ]; then
+  dbid=$(docker compose ps -a -q db 2>/dev/null || true)
+  if [ -n "$dbid" ]; then
+    dbimage=$(docker inspect -f '{{.Config.Image}}' "$dbid" 2>/dev/null || true)
+    case "$dbimage" in *:db-*) dbtag=${dbimage##*:db-} ;; esac
+  fi
+  [ -n "$dbtag" ] || dbtag=$tag
+fi
+export DB_IMAGE_TAG="$dbtag"   # read by compose.yml for the db service image
+echo "Images: api/frontend $repo:*-$tag, database $repo:db-$dbtag"
+
+image_name() { if [ "$1" = db ]; then echo "$repo:db-$dbtag"; else echo "$repo:$1-$tag"; fi; }
+missing_services() {
   for svc in db api frontend; do
-    docker image inspect "$repo:$svc-$tag" >/dev/null 2>&1 || printf ' %s' "$repo:$svc-$tag"
+    docker image inspect "$(image_name "$svc")" >/dev/null 2>&1 || printf ' %s' "$svc"
   done
 }
+missing_images() { for svc in $(missing_services); do printf ' %s' "$(image_name "$svc")"; done; }
 
 # Offline laptops: images/score-images.tar (build-images.ps1 -Export) instead of Docker Hub.
 if [ "$action" = load ] || { [ "$action" = up ] && [ -f images/score-images.tar ] && [ -n "$(missing_images)" ]; }; then
@@ -27,8 +46,12 @@ if [ "$action" = load ] || { [ "$action" = up ] && [ -f images/score-images.tar 
 fi
 
 if [ "$action" = pull ] || { [ "$action" = up ] && [ -n "$(missing_images)" ]; }; then
-  echo "Pulling $repo:*-$tag from Docker Hub ..."
-  docker compose pull
+  # Pull refreshes API and UI; the database image is pulled only when it is not on this laptop yet.
+  services="api frontend"
+  case " $(missing_services) " in *" db "*) services="$services db" ;; esac
+  echo "Pulling $services from Docker Hub ..."
+  # shellcheck disable=SC2086
+  docker compose pull $services
 fi
 
 case "$action" in

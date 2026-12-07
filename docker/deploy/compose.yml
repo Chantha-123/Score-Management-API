@@ -15,7 +15,7 @@ x-logging: &logging
 
 services:
   db:
-    image: ${IMAGE_REPO:-pichoudam/mini_pawnshop_v1}:db-${IMAGE_TAG:?Set IMAGE_TAG in .env}
+    image: ${IMAGE_REPO:-pichoudam/mini_pawnshop_v1}:db-${DB_IMAGE_TAG:-${IMAGE_TAG:?Set IMAGE_TAG in .env}}
     restart: unless-stopped
     environment:
       MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD in .env}

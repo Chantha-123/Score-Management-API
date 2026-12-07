@@ -1,5 +1,7 @@
 # Starts the test stack on this laptop (Windows / Docker Desktop).
 #   powershell -ExecutionPolicy Bypass -File start.ps1 [-Action up|down|ps|logs|pull|load]
+# Updating: set IMAGE_TAG in .env and run again. Only the API and UI images change; the database keeps
+# its current image (set DB_IMAGE_TAG in .env to change it on purpose).
 param([ValidateSet('up', 'down', 'ps', 'logs', 'pull', 'load')][string]$Action = 'up')
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -32,7 +34,28 @@ if (-not (Test-Path .env)) {
 $repo = Get-EnvValue 'IMAGE_REPO' 'pichoudam/mini_pawnshop_v1'
 $tag = Get-EnvValue 'IMAGE_TAG' ''
 if (-not $tag) { throw 'Set IMAGE_TAG in .env to the pushed version (e.g. IMAGE_TAG=1.0.0).' }
-function Get-MissingImages { foreach ($svc in 'db', 'api', 'frontend') { if (-not (Test-Image "${repo}:$svc-$tag")) { "${repo}:$svc-$tag" } } }
+
+# IMAGE_TAG updates only the API and UI. The database image is ignored on updates: unless DB_IMAGE_TAG
+# is set in .env, keep the db-<tag> the existing db container runs (first install: db-IMAGE_TAG).
+$dbTag = Get-EnvValue 'DB_IMAGE_TAG' ''
+if (-not $dbTag) {
+    # Windows PowerShell 5.1 turns native stderr into a terminating error under 'Stop': no db container
+    # (or docker hiccup) just means "use IMAGE_TAG".
+    try {
+        $dbId = "$(& docker compose ps -a -q db)".Trim()
+        if ($dbId) {
+            $dbImage = "$(& docker inspect -f '{{.Config.Image}}' $dbId)".Trim()
+            if ($dbImage -match ':db-(.+)$') { $dbTag = $Matches[1] }
+        }
+    } catch { }
+    if (-not $dbTag) { $dbTag = $tag }
+}
+$env:DB_IMAGE_TAG = $dbTag   # read by compose.yml for the db service image
+Write-Host "Images: api/frontend ${repo}:*-$tag, database ${repo}:db-$dbTag"
+
+function Get-ImageName([string]$svc) { if ($svc -eq 'db') { "${repo}:db-$dbTag" } else { "${repo}:$svc-$tag" } }
+function Get-MissingServices { foreach ($svc in 'db', 'api', 'frontend') { if (-not (Test-Image (Get-ImageName $svc))) { $svc } } }
+function Get-MissingImages { foreach ($svc in Get-MissingServices) { Get-ImageName $svc } }
 
 # Offline laptops: images\score-images.tar (build-images.ps1 -Export) instead of Docker Hub.
 if ($Action -eq 'load' -or ($Action -eq 'up' -and (Test-Path images\score-images.tar) -and (Get-MissingImages))) {
@@ -40,9 +63,12 @@ if ($Action -eq 'load' -or ($Action -eq 'up' -and (Test-Path images\score-images
     Invoke-Docker load -i images\score-images.tar
 }
 
+# Pull refreshes API and UI; the database image is pulled only when it is not on this laptop yet.
 if ($Action -eq 'pull' -or ($Action -eq 'up' -and (Get-MissingImages))) {
-    Write-Host "Pulling ${repo}:*-$tag from Docker Hub ..."
-    Invoke-Docker compose pull
+    $services = @('api', 'frontend')
+    if (Get-MissingServices | Where-Object { $_ -eq 'db' }) { $services += 'db' }
+    Write-Host "Pulling $($services -join ', ') from Docker Hub ..."
+    Invoke-Docker compose pull @services
 }
 
 if ($Action -in 'load', 'pull') {
