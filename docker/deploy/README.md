@@ -206,6 +206,22 @@ type and sub-business type to loans, 0057 makes loan purpose free text and drops
 purpose filter from the Jasper reports. The SQL script adds the collateral, business and
 sub-business types and the `Admin` role where they are missing. No users are added.
 
+## 8. Release 1.0.17 (no database changes of its own)
+
+Clients are always individuals: the Legal Form box is gone from create client, edit client,
+onboarding and bulk import, and the API rejects new entity clients. Existing entity clients
+can still be opened and edited.
+
+Copy the files from the release zip into the existing deploy folder as in section 7, then run
+the command for the version the PC has now (`IMAGE_TAG` in `.env`):
+
+```powershell
+# from 1.0.16
+powershell -ExecutionPolicy Bypass -File update.ps1 -Tag 1.0.17
+# from 1.0.15 or older: also adds the 1.0.16 reference data
+powershell -ExecutionPolicy Bypass -File update.ps1 -Tag 1.0.17 -Sql sql\1.0.16-insert-code-values.sql
+```
+
 ## Notes
 
 - **Data** lives in the Docker volumes `score-test_database` and
