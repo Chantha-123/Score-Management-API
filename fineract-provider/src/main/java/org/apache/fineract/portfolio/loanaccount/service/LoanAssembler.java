@@ -30,6 +30,8 @@ import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.codes.domain.CodeValue;
 import org.apache.fineract.infrastructure.codes.domain.CodeValueRepositoryWrapper;
+import org.apache.fineract.infrastructure.codes.exception.CodeValueNotFoundException;
+import org.apache.fineract.infrastructure.core.exception.GeneralPlatformDomainRuleException;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
@@ -45,6 +47,7 @@ import org.apache.fineract.organisation.workingdays.domain.WorkingDays;
 import org.apache.fineract.organisation.workingdays.domain.WorkingDaysRepositoryWrapper;
 import org.apache.fineract.portfolio.accountdetails.domain.AccountType;
 import org.apache.fineract.portfolio.accountdetails.service.AccountEnumerations;
+import org.apache.fineract.portfolio.client.api.ClientApiConstants;
 import org.apache.fineract.portfolio.client.domain.Client;
 import org.apache.fineract.portfolio.client.domain.ClientRepositoryWrapper;
 import org.apache.fineract.portfolio.client.exception.ClientNotActiveException;
@@ -173,6 +176,8 @@ public class LoanAssembler {
         final Long loanOfficerId = this.fromApiJsonHelper.extractLongNamed("loanOfficerId", element);
         final Long transactionProcessingStrategyId = this.fromApiJsonHelper.extractLongNamed("transactionProcessingStrategyId", element);
         final Long loanPurposeId = this.fromApiJsonHelper.extractLongNamed("loanPurposeId", element);
+        final Long businessTypeId = this.fromApiJsonHelper.extractLongNamed(LoanApiConstants.businessTypeIdParameterName, element);
+        final Long subBusinessTypeId = this.fromApiJsonHelper.extractLongNamed(LoanApiConstants.subBusinessTypeIdParameterName, element);
         final Boolean syncDisbursementWithMeeting = this.fromApiJsonHelper.extractBooleanNamed("syncDisbursementWithMeeting", element);
         final Boolean createStandingInstructionAtDisbursement = this.fromApiJsonHelper
                 .extractBooleanNamed("createStandingInstructionAtDisbursement", element);
@@ -318,6 +323,11 @@ public class LoanAssembler {
         if (loanApplication == null) {
             throw new IllegalStateException("No loan application exists for either a client or group (or both).");
         }
+        updateBusinessTypes(loanApplication, businessTypeId, subBusinessTypeId);
+        final String loanPurposeText = this.fromApiJsonHelper.extractStringNamed(LoanApiConstants.loanPurposeParameterName, element);
+        if (StringUtils.isNotBlank(loanPurposeText)) {
+            loanApplication.updateLoanPurposeText(loanPurposeText);
+        }
         loanApplication.setHelpers(defaultLoanLifecycleStateMachine(), this.loanSummaryWrapper,
                 this.loanRepaymentScheduleTransactionProcessorFactory);
 
@@ -364,6 +374,35 @@ public class LoanAssembler {
             codeValue = this.codeValueRepository.findOneWithNotFoundDetection(codeValueId);
         }
         return codeValue;
+    }
+
+    /**
+     * Sub-Business Types live in the code named "Sub-Business Type - &lt;Business Type value&gt;", so one is accepted
+     * only together with the Business Type it belongs to.
+     */
+    public void updateBusinessTypes(final Loan loan, final Long businessTypeId, final Long subBusinessTypeId) {
+        CodeValue businessType = null;
+        if (businessTypeId != null) {
+            businessType = this.codeValueRepository.findOneByCodeNameAndIdWithNotFoundDetection(ClientApiConstants.CLIENT_TYPE,
+                    businessTypeId);
+        }
+        CodeValue subBusinessType = null;
+        if (subBusinessTypeId != null) {
+            if (businessType == null) {
+                throw new GeneralPlatformDomainRuleException("error.msg.loan.sub.business.type.requires.business.type",
+                        "Sub-Business Type cannot be set without a Business Type", subBusinessTypeId);
+            }
+            final String codeName = ClientApiConstants.subBusinessTypeCodeName(businessType.label());
+            try {
+                subBusinessType = this.codeValueRepository.findOneByCodeNameAndIdWithNotFoundDetection(codeName, subBusinessTypeId);
+            } catch (final CodeValueNotFoundException e) {
+                throw new GeneralPlatformDomainRuleException("error.msg.loan.sub.business.type.not.in.business.type",
+                        "Sub-Business Type does not belong to Business Type `" + businessType.label() + "` (expected a value of code `"
+                                + codeName + "`)",
+                        subBusinessTypeId, businessTypeId, e);
+            }
+        }
+        loan.updateBusinessTypes(businessType, subBusinessType);
     }
 
     public Fund findFundByIdIfProvided(final Long fundId) {

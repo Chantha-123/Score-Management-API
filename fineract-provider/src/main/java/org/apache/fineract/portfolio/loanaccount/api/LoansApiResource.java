@@ -37,6 +37,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -98,6 +99,8 @@ import org.apache.fineract.portfolio.charge.data.ChargeData;
 import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
 import org.apache.fineract.portfolio.charge.service.ChargeReadPlatformService;
 import org.apache.fineract.portfolio.client.data.ClientData;
+import org.apache.fineract.portfolio.client.api.ClientApiConstants;
+import org.apache.fineract.portfolio.collateral.api.CollateralApiConstants;
 import org.apache.fineract.portfolio.collateralmanagement.data.LoanCollateralResponseData;
 import org.apache.fineract.portfolio.collateralmanagement.service.LoanCollateralManagementReadPlatformService;
 import org.apache.fineract.portfolio.floatingrates.data.InterestRatePeriodData;
@@ -155,8 +158,9 @@ import org.springframework.util.CollectionUtils;
         + "The account no. associated with this loan. Is auto generated if not provided at loan application creation time.\n"
         + "externalId\n" + "A place to put an external reference for this loan e.g. The ID another system uses.\n"
         + "If provided, it must be unique.\n" + "fundId\n" + "Optional: For associating a loan with a given fund.\n" + "loanOfficerId\n"
-        + "Optional: For associating a loan with a given staff member who is a loan officer.\n" + "loanPurposeId\n"
-        + "Optional: For marking a loan with a given loan purpose option. Loan purposes are configurable and can be setup by system admin through code/code values screens.\n"
+        + "Optional: For associating a loan with a given staff member who is a loan officer.\n" + "loanPurpose\n"
+        + "Optional: The purpose of the loan as free text, at most 500 characters. Returned as loanPurposeName.\n" + "loanPurposeId\n"
+        + "Optional: For marking a loan with a given loan purpose option; its name is also saved as the loan purpose text. Loan purposes are configurable and can be setup by system admin through code/code values screens.\n"
         + "principal\n" + "The loan amount to be disbursed to through loan.\n" + "loanTermFrequency\n" + "The length of loan term\n"
         + "Used like: loanTermFrequency loanTermFrequencyType\n" + "e.g. 12 Months\n" + "loanTermFrequencyType\n"
         + "The loan term period to use. Used like: loanTermFrequency loanTermFrequencyType\n"
@@ -205,7 +209,8 @@ public class LoansApiResource {
 
     private final Set<String> loanDataParameters = new HashSet<>(Arrays.asList("id", "accountNo", "status", "externalId", "clientId",
             "group", "loanProductId", "loanProductName", "loanProductDescription", "isLoanProductLinkedToFloatingRate", "fundId",
-            "fundName", "loanPurposeId", "loanPurposeName", "loanOfficerId", "loanOfficerName", "currency", "principal", "totalOverpaid",
+            "fundName", "loanPurposeId", "loanPurposeName", "businessType", "subBusinessType", "businessTypeOptions",
+            "subBusinessTypeOptions", "loanOfficerId", "loanOfficerName", "currency", "principal", "totalOverpaid",
             "inArrearsTolerance", "termFrequency", "termPeriodFrequencyType", "numberOfRepayments", "repaymentEvery",
             "interestRatePerPeriod", "annualInterestRate", "repaymentFrequencyType", "transactionProcessingStrategyId",
             "transactionProcessingStrategyName", "interestRateFrequencyType", "amortizationType", "interestType",
@@ -387,7 +392,8 @@ public class LoansApiResource {
             final String errorMsg = "Loan template type must be provided";
             throw new LoanTemplateTypeRequiredException(errorMsg);
         } else if (templateType.equals("collateral")) {
-            loanCollateralOptions = this.codeValueReadPlatformService.retrieveCodeValuesByCode("LoanCollateral");
+            loanCollateralOptions = this.codeValueReadPlatformService
+                    .retrieveCodeValuesByCode(CollateralApiConstants.COLLATERAL_CODE_NAME);
             newLoanAccount = LoanAccountData.collateralTemplate(loanCollateralOptions);
         } else {
             // for JLG loan both client and group details are required
@@ -456,6 +462,7 @@ public class LoansApiResource {
             // (calendar options will be null in individual loan)
             newLoanAccount = LoanAccountData.associationsAndTemplate(newLoanAccount, productOptions, allowedLoanOfficers, calendarOptions,
                     accountLinkingOptions, isRatesEnabled);
+            addBusinessTypeOptions(newLoanAccount);
         }
         final List<DatatableData> datatableTemplates = this.entityDatatableChecksReadService
                 .retrieveTemplates(StatusEnum.CREATE.getCode().longValue(), EntityTables.LOAN.getName(), productId);
@@ -463,6 +470,17 @@ public class LoansApiResource {
 
         final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
         return this.toApiJsonSerializer.serialize(settings, newLoanAccount, this.loanDataParameters);
+    }
+
+    private void addBusinessTypeOptions(final LoanAccountData loanAccount) {
+        final Collection<CodeValueData> businessTypes = this.codeValueReadPlatformService
+                .retrieveCodeValuesByCode(ClientApiConstants.CLIENT_TYPE);
+        final Map<Long, Collection<CodeValueData>> subBusinessTypes = new LinkedHashMap<>();
+        for (final CodeValueData businessType : businessTypes) {
+            subBusinessTypes.put(businessType.getId(), this.codeValueReadPlatformService
+                    .retrieveCodeValuesByCode(ClientApiConstants.subBusinessTypeCodeName(businessType.getName())));
+        }
+        loanAccount.setBusinessTypeOptions(businessTypes, subBusinessTypes);
     }
 
     private Collection<PortfolioAccountData> getaccountLinkingOptions(final LoanAccountData newLoanAccount, final Long clientId,
@@ -711,7 +729,8 @@ public class LoansApiResource {
                     staffInSelectedOfficeOnly);
 
             loanPurposeOptions = this.codeValueReadPlatformService.retrieveCodeValuesByCode("LoanPurpose");
-            loanCollateralOptions = this.codeValueReadPlatformService.retrieveCodeValuesByCode("LoanCollateral");
+            loanCollateralOptions = this.codeValueReadPlatformService
+                    .retrieveCodeValuesByCode(CollateralApiConstants.COLLATERAL_CODE_NAME);
             final CurrencyData currencyData = loanBasicDetails.currency();
             String currencyCode = null;
             if (currencyData != null) {
@@ -757,6 +776,9 @@ public class LoansApiResource {
                 loanCollateralOptions, calendarOptions, notes, accountLinkingOptions, linkedAccount, disbursementData, emiAmountVariations,
                 overdueCharges, paidInAdvanceTemplate, interestRatesPeriods, clientActiveLoanOptions, rates, isRatesEnabled,
                 collectionData);
+        if (template) {
+            addBusinessTypeOptions(loanAccount);
+        }
 
         final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters(),
                 mandatoryResponseParameters);

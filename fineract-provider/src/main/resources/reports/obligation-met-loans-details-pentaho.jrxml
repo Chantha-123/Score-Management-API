@@ -20,8 +20,8 @@
 
 -->
 <!-- Stretchy report "Obligation Met Loans Details(Pentaho)" (report_type = Jasper).
-     Run with R_officeId, R_loanOfficerId, R_currencyId, R_fundId, R_loanProductId, R_loanPurposeId
-     (-1 = All; -10 = blank loan officer / fund / purpose), R_obligDateType (1 = closed, 2 = disbursed between the dates),
+     Run with R_officeId, R_loanOfficerId, R_currencyId, R_fundId, R_loanProductId
+     (-1 = All; -10 = blank loan officer / fund), R_obligDateType (1 = closed, 2 = disbursed between the dates),
      R_startDate, R_endDate (yyyy-MM-dd). -->
 <jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports"
               xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -66,9 +66,6 @@
     <parameter name="loanProductId" class="java.lang.Long">
         <defaultValueExpression><![CDATA[-1L]]></defaultValueExpression>
     </parameter>
-    <parameter name="loanPurposeId" class="java.lang.Long">
-        <defaultValueExpression><![CDATA[-1L]]></defaultValueExpression>
-    </parameter>
     <parameter name="obligDateType" class="java.lang.Long">
         <!-- 1 = closed between the dates, 2 = disbursed between the dates; the stretchy default (0) applies no date filter -->
         <defaultValueExpression><![CDATA[0L]]></defaultValueExpression>
@@ -86,7 +83,6 @@ SELECT o.name AS selected_office_name,
        (SELECT s.display_name FROM m_staff s WHERE s.id = $P{loanOfficerId}) AS filter_loan_officer,
        (SELECT p.name FROM m_product_loan p WHERE p.id = $P{loanProductId}) AS filter_product,
        (SELECT fu.name FROM m_fund fu WHERE fu.id = $P{fundId}) AS filter_fund,
-       (SELECT cv.code_value FROM m_code_value cv WHERE cv.id = $P{loanPurposeId}) AS filter_loan_purpose,
        ounder.id AS office_id,
        CONCAT(REPEAT('..', LENGTH(ounder.hierarchy) - LENGTH(REPLACE(ounder.hierarchy, '.', '')) - 1), ounder.name) AS office_name,
        l.currency_code,
@@ -120,7 +116,6 @@ WHERE o.id = $P{officeId}
   AND ($P{loanProductId} = -1 OR l.product_id = $P{loanProductId})
   AND ($P{loanOfficerId} = -1 OR COALESCE(l.loan_officer_id, -10) = $P{loanOfficerId})
   AND ($P{fundId} = -1 OR COALESCE(l.fund_id, -10) = $P{fundId})
-  AND ($P{loanPurposeId} = -1 OR COALESCE(l.loanpurpose_cv_id, -10) = $P{loanPurposeId})
   AND (($P{obligDateType} = 1 AND l.closedon_date BETWEEN $P{startDate} AND $P{endDate})
        OR ($P{obligDateType} = 2 AND l.disbursedon_date BETWEEN $P{startDate} AND $P{endDate})
        OR $P{obligDateType} NOT IN (1, 2))
@@ -133,7 +128,6 @@ ORDER BY ounder.hierarchy, l.currency_code, c.account_no, l.account_no
     <field name="filter_loan_officer" class="java.lang.String"/>
     <field name="filter_product" class="java.lang.String"/>
     <field name="filter_fund" class="java.lang.String"/>
-    <field name="filter_loan_purpose" class="java.lang.String"/>
     <field name="office_id" class="java.lang.Long"/>
     <field name="office_name" class="java.lang.String"/>
     <field name="currency_code" class="java.lang.String"/>
@@ -291,8 +285,7 @@ ORDER BY ounder.hierarchy, l.currency_code, c.account_no, l.account_no
             <textField textAdjust="StretchHeight">
                 <reportElement style="Value" x="70" y="66" width="732" height="18"/>
                 <textFieldExpression><![CDATA["Product: " + ($P{loanProductId} == -1L ? "All" : $F{filter_product})
-    + "     Fund: " + ($P{fundId} == -1L ? "All" : $P{fundId} == -10L ? "(No fund)" : $F{filter_fund})
-    + "     Loan Purpose: " + ($P{loanPurposeId} == -1L ? "All" : $P{loanPurposeId} == -10L ? "(No purpose)" : $F{filter_loan_purpose})]]></textFieldExpression>
+    + "     Fund: " + ($P{fundId} == -1L ? "All" : $P{fundId} == -10L ? "(No fund)" : $F{filter_fund})]]></textFieldExpression>
             </textField>
         </band>
     </title>

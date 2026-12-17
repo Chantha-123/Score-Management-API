@@ -1,0 +1,48 @@
+# Database stack, separate from the app (compose.yml) on purpose: deploying a new API/UI
+# version never recreates, migrates or restarts the database. Only the DBA changes it, with
+# db.ps1 / db.sh (backup, migrate, apply a SQL script, move to a new DB image).
+#
+# Its own compose project ("<PROJECT_NAME>-db"), so `docker compose` commands for the app
+# cannot reach it. The data volume and the network are external: compose never creates or
+# deletes them (not even `down -v`); start.ps1 / db.ps1 create them once.
+name: ${PROJECT_NAME:-score-test}-db
+
+services:
+  db:
+    # Pinned in .env and changed only by the DBA (db.ps1 -Action upgrade-image). Independent of IMAGE_TAG.
+    image: ${IMAGE_REPO:-pichoudam/mini_pawnshop_v1}:db-${DB_IMAGE_TAG:?Set DB_IMAGE_TAG in .env}
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD in .env}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - database:/var/lib/mysql
+    networks:
+      dbnet:
+        aliases: [db]
+    # For DBeaver/SQL clients. Localhost only unless DB_BIND_ADDRESS=0.0.0.0 in .env.
+    ports:
+      - "${DB_BIND_ADDRESS:-127.0.0.1}:${DB_PORT:-3306}:3306"
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    stop_grace_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+volumes:
+  database:
+    # Same name the old single-stack layout used, so existing data is picked up as-is.
+    name: ${PROJECT_NAME:-score-test}_database
+    external: true
+
+networks:
+  dbnet:
+    name: ${PROJECT_NAME:-score-test}_dbnet
+    external: true

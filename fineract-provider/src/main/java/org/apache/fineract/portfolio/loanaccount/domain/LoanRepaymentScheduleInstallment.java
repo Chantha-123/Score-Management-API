@@ -591,6 +591,17 @@ public final class LoanRepaymentScheduleInstallment extends AbstractAuditableCus
         this.penaltyChargesWrittenOff = defaultToNullIfZero(penaltyChargesWrittenOff.getAmount());
     }
 
+    /**
+     * A charge added to an installment that was already fully paid leaves money outstanding on it; clear the paid
+     * flag so payments are allocated to it instead of being treated as overpayment.
+     */
+    public void reopenIfOutstanding(final MonetaryCurrency currency) {
+        if (this.obligationsMet && getTotalOutstanding(currency).isGreaterThanZero()) {
+            this.obligationsMet = false;
+            this.obligationsMetOnDate = null;
+        }
+    }
+
     public void updateAccrualPortion(final Money interest, final Money feeCharges, final Money penalityCharges) {
         this.interestAccrued = defaultToNullIfZero(interest.getAmount());
         this.feeAccrued = defaultToNullIfZero(feeCharges.getAmount());

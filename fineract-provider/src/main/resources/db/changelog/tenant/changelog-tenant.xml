@@ -69,4 +69,7 @@
     <include file="parts/0052_accounting_rule_lines.xml" relativeToChangelogFile="true"/>
     <include file="parts/0053_jasper_loan_collection_and_expected_payments_fix.xml" relativeToChangelogFile="true"/>
     <include file="parts/0054_report_tabs_loan_and_accounting.xml" relativeToChangelogFile="true"/>
+    <include file="parts/0055_collateral_type_code.xml" relativeToChangelogFile="true"/>
+    <include file="parts/0056_loan_business_type.xml" relativeToChangelogFile="true"/>
+    <include file="parts/0057_loan_purpose_text.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

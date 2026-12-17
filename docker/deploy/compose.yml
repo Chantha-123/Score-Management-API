@@ -1,10 +1,14 @@
-# Image-only stack for a testing laptop: no source checkout or build needed.
+# App stack (API + UI) for a testing laptop: no source checkout or build needed.
 # Images are pulled from Docker Hub as ${IMAGE_REPO}:<service>-${IMAGE_TAG}, pushed by
 # docker/build-images.ps1 -Push (offline laptops: start.ps1 -Action load from images/score-images.tar).
 #
 #   UI : http://<host>:9002/                      (API proxied same-origin, no cert prompt)
 #   UI : http://localhost:9002/?baseApiUrl=https://localhost:8443/fineract-provider/api/v1
 #   API: https://<host>:8443/fineract-provider     (self-signed cert, accept it once per browser)
+#
+# The database is NOT in this file: it runs from compose.db.yml as its own project, so
+# deploying a new IMAGE_TAG never touches it. The API reaches it as "db" on the shared
+# network and does not change the schema (Liquibase off); the DBA runs db.ps1 -Action migrate.
 name: ${PROJECT_NAME:-score-test}
 
 x-logging: &logging
@@ -14,25 +18,6 @@ x-logging: &logging
     max-file: "5"
 
 services:
-  db:
-    image: ${IMAGE_REPO:-pichoudam/mini_pawnshop_v1}:db-${DB_IMAGE_TAG:-${IMAGE_TAG:?Set IMAGE_TAG in .env}}
-    restart: unless-stopped
-    environment:
-      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD in .env}
-      MARIADB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
-    volumes:
-      - database:/var/lib/mysql
-    # For DBeaver/SQL clients. Localhost only unless DB_BIND_ADDRESS=0.0.0.0 in .env.
-    ports:
-      - "${DB_BIND_ADDRESS:-127.0.0.1}:${DB_PORT:-3306}:3306"
-    healthcheck:
-      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 30s
-    logging: *logging
-
   api:
     image: ${IMAGE_REPO:-pichoudam/mini_pawnshop_v1}:api-${IMAGE_TAG:?Set IMAGE_TAG in .env}
     restart: unless-stopped
@@ -54,6 +39,9 @@ services:
       FINERACT_DEFAULT_TENANTDB_NAME: fineract_default
       FINERACT_DEFAULT_TENANTDB_IDENTIFIER: default
       FINERACT_DEFAULT_TENANTDB_TIMEZONE: ${TENANT_TIMEZONE:-Asia/Bangkok}
+      # Schema changes are the DBA's job: the API never migrates the database on start.
+      # Only db.ps1 / db.sh (migrate, first install) set RUN_DB_MIGRATIONS=true for one start.
+      SPRING_LIQUIBASE_ENABLED: ${RUN_DB_MIGRATIONS:-false}
       JAVA_TOOL_OPTIONS: >-
         -Xmx${API_HEAP:-2g} -Duser.home=/data -Duser.timezone=UTC -Dfile.encoding=UTF-8
         --add-exports=java.naming/com.sun.jndi.ldap=ALL-UNNAMED
@@ -66,11 +54,9 @@ services:
         --add-opens=java.naming/javax.naming=ALL-UNNAMED
     volumes:
       - documents:/data
+    networks: [default, dbnet]
     ports:
       - "${BIND_ADDRESS:-0.0.0.0}:${API_PORT:-8443}:8443"
-    depends_on:
-      db:
-        condition: service_healthy
     healthcheck:
       test: [CMD, curl, --fail, --silent, --insecure, https://localhost:8443/fineract-provider/actuator/health]
       interval: 15s
@@ -93,5 +79,9 @@ services:
     logging: *logging
 
 volumes:
-  database:
   documents:
+
+networks:
+  dbnet:
+    name: ${PROJECT_NAME:-score-test}_dbnet
+    external: true

@@ -81,7 +81,9 @@ public final class LoanApplicationCommandFromApiJsonHelper {
             LoanApiConstants.interestChargedFromDateParameterName, LoanApiConstants.submittedOnDateParameterName,
             LoanApiConstants.submittedOnNoteParameterName, LoanApiConstants.accountNoParameterName,
             LoanApiConstants.externalIdParameterName, LoanApiConstants.fundIdParameterName, LoanApiConstants.loanOfficerIdParameterName, // optional
-            LoanApiConstants.loanPurposeIdParameterName, LoanApiConstants.inArrearsToleranceParameterName,
+            LoanApiConstants.businessTypeIdParameterName, LoanApiConstants.subBusinessTypeIdParameterName, // optional
+            LoanApiConstants.loanPurposeParameterName, LoanApiConstants.loanPurposeIdParameterName, // optional
+            LoanApiConstants.inArrearsToleranceParameterName,
             LoanApiConstants.chargesParameterName, LoanApiConstants.collateralParameterName, // optional
             LoanApiConstants.transactionProcessingStrategyIdParameterName, // settings
             LoanApiConstants.calendarIdParameterName, // optional
@@ -229,6 +231,20 @@ public final class LoanApplicationCommandFromApiJsonHelper {
         if (this.fromApiJsonHelper.parameterExists(loanPurposeIdParameterName, element)) {
             final Long loanPurposeId = this.fromApiJsonHelper.extractLongNamed(loanPurposeIdParameterName, element);
             baseDataValidator.reset().parameter(loanPurposeIdParameterName).value(loanPurposeId).ignoreIfNull().integerGreaterThanZero();
+        }
+
+        validateLoanPurpose(element, baseDataValidator);
+
+        if (this.fromApiJsonHelper.parameterExists(LoanApiConstants.businessTypeIdParameterName, element)) {
+            final Long businessTypeId = this.fromApiJsonHelper.extractLongNamed(LoanApiConstants.businessTypeIdParameterName, element);
+            baseDataValidator.reset().parameter(LoanApiConstants.businessTypeIdParameterName).value(businessTypeId).ignoreIfNull()
+                    .integerGreaterThanZero();
+        }
+
+        if (this.fromApiJsonHelper.parameterExists(LoanApiConstants.subBusinessTypeIdParameterName, element)) {
+            final Long subBusinessTypeId = this.fromApiJsonHelper.extractLongNamed(LoanApiConstants.subBusinessTypeIdParameterName, element);
+            baseDataValidator.reset().parameter(LoanApiConstants.subBusinessTypeIdParameterName).value(subBusinessTypeId).ignoreIfNull()
+                    .integerGreaterThanZero();
         }
 
         final BigDecimal principal = this.fromApiJsonHelper.extractBigDecimalWithLocaleNamed("principal", element);
@@ -612,6 +628,11 @@ public final class LoanApplicationCommandFromApiJsonHelper {
             atLeastOneParameterPassedForUpdate = true;
             final String externalId = this.fromApiJsonHelper.extractStringNamed(externalIdParameterName, element);
             baseDataValidator.reset().parameter(externalIdParameterName).value(externalId).ignoreIfNull().notExceedingLengthOf(100);
+        }
+
+        if (this.fromApiJsonHelper.parameterExists(LoanApiConstants.loanPurposeParameterName, element)) {
+            atLeastOneParameterPassedForUpdate = true;
+            validateLoanPurpose(element, baseDataValidator);
         }
 
         final String fundIdParameterName = "fundId";
@@ -1135,6 +1156,12 @@ public final class LoanApplicationCommandFromApiJsonHelper {
             throw new PlatformApiDataValidationException("validation.msg.validation.errors.exist", "Validation errors exist.",
                     dataValidationErrors);
         }
+    }
+
+    private void validateLoanPurpose(final JsonElement element, final DataValidatorBuilder baseDataValidator) {
+        final String loanPurpose = this.fromApiJsonHelper.extractStringNamed(LoanApiConstants.loanPurposeParameterName, element);
+        baseDataValidator.reset().parameter(LoanApiConstants.loanPurposeParameterName).value(loanPurpose).ignoreIfNull()
+                .notExceedingLengthOf(LoanApiConstants.LOAN_PURPOSE_MAX_LENGTH);
     }
 
     private void validateDisbursementsAreDatewiseOrdered(JsonElement element, final DataValidatorBuilder baseDataValidator) {

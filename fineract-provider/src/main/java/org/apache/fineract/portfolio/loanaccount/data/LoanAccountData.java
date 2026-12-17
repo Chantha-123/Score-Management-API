@@ -242,6 +242,12 @@ public final class LoanAccountData {
 
     Integer simiprincipalGrace;
 
+    private CodeValueData businessType;
+    private CodeValueData subBusinessType;
+    private Collection<CodeValueData> businessTypeOptions;
+    // Business Type id -> its Sub-Business Types
+    private Map<Long, Collection<CodeValueData>> subBusinessTypeOptions;
+
     public static LoanAccountData importInstanceIndividual(EnumOptionData loanTypeEnumOption, Long clientId, Long productId,
             Long loanOfficerId, LocalDate submittedOnDate, Long fundId, BigDecimal principal, Integer numberOfRepayments,
             Integer repaymentEvery, EnumOptionData repaidEveryFrequencyEnums, Integer loanTermFrequency,
@@ -792,7 +798,7 @@ public final class LoanAccountData {
                 acc.createStandingInstructionAtDisbursement, acc.paidInAdvance, acc.interestRatesPeriods, acc.isVariableInstallmentsAllowed,
                 acc.minimumGap, acc.maximumGap, acc.subStatus, acc.canUseForTopup, acc.clientActiveLoanOptions, acc.isTopup,
                 acc.closureLoanId, acc.closureLoanAccountNo, acc.topupAmount, acc.isEqualAmortization, acc.rates, acc.isRatesEnabled,
-                acc.fixedPrincipalPercentagePerInstallment, acc.delinquent, acc.simiprincipalGrace);
+                acc.fixedPrincipalPercentagePerInstallment, acc.delinquent, acc.simiprincipalGrace).copyBusinessTypes(acc);
     }
 
     /**
@@ -970,7 +976,7 @@ public final class LoanAccountData {
                 acc.createStandingInstructionAtDisbursement, acc.paidInAdvance, acc.interestRatesPeriods, acc.isVariableInstallmentsAllowed,
                 acc.minimumGap, acc.maximumGap, acc.subStatus, acc.canUseForTopup, acc.clientActiveLoanOptions, acc.isTopup,
                 acc.closureLoanId, acc.closureLoanAccountNo, acc.topupAmount, acc.isEqualAmortization, acc.rates, acc.isRatesEnabled,
-                acc.fixedPrincipalPercentagePerInstallment, acc.delinquent, acc.simiprincipalGrace);
+                acc.fixedPrincipalPercentagePerInstallment, acc.delinquent, acc.simiprincipalGrace).copyBusinessTypes(acc);
     }
 
     public static LoanAccountData loanProductWithTemplateDefaults(final LoanProductData product,
@@ -1353,7 +1359,7 @@ public final class LoanAccountData {
                 acc.createStandingInstructionAtDisbursement, paidInAdvance, interestRatesPeriods, acc.isVariableInstallmentsAllowed,
                 acc.minimumGap, acc.maximumGap, acc.subStatus, acc.canUseForTopup, clientActiveLoanOptions, acc.isTopup, acc.closureLoanId,
                 acc.closureLoanAccountNo, acc.topupAmount, acc.isEqualAmortization, rates, isRatesEnabled,
-                acc.fixedPrincipalPercentagePerInstallment, delinquent, acc.simiprincipalGrace);
+                acc.fixedPrincipalPercentagePerInstallment, delinquent, acc.simiprincipalGrace).copyBusinessTypes(acc);
     }
 
     public static LoanAccountData associationsAndTemplate(final LoanAccountData acc, final Collection<LoanProductData> productOptions,
@@ -1396,7 +1402,7 @@ public final class LoanAccountData {
                 acc.createStandingInstructionAtDisbursement, acc.paidInAdvance, acc.interestRatesPeriods, acc.isVariableInstallmentsAllowed,
                 acc.minimumGap, acc.maximumGap, acc.subStatus, acc.canUseForTopup, acc.clientActiveLoanOptions, acc.isTopup,
                 acc.closureLoanId, acc.closureLoanAccountNo, acc.topupAmount, acc.isEqualAmortization, acc.rates, acc.isRatesEnabled,
-                acc.fixedPrincipalPercentagePerInstallment, acc.delinquent, acc.simiprincipalGrace);
+                acc.fixedPrincipalPercentagePerInstallment, acc.delinquent, acc.simiprincipalGrace).copyBusinessTypes(acc);
     }
 
     public static LoanAccountData associateMemberVariations(final LoanAccountData acc, final Map<Long, Integer> memberLoanCycle) {
@@ -1462,7 +1468,7 @@ public final class LoanAccountData {
                 acc.createStandingInstructionAtDisbursement, acc.paidInAdvance, acc.interestRatesPeriods, acc.isVariableInstallmentsAllowed,
                 acc.minimumGap, acc.maximumGap, acc.subStatus, acc.canUseForTopup, acc.clientActiveLoanOptions, acc.isTopup,
                 acc.closureLoanId, acc.closureLoanAccountNo, acc.topupAmount, acc.isEqualAmortization, acc.rates, acc.isRatesEnabled,
-                acc.fixedPrincipalPercentagePerInstallment, acc.delinquent, acc.simiprincipalGrace);
+                acc.fixedPrincipalPercentagePerInstallment, acc.delinquent, acc.simiprincipalGrace).copyBusinessTypes(acc);
     }
 
     public static LoanAccountData withInterestRecalculationCalendarData(final LoanAccountData acc, final CalendarData calendarData,
@@ -1496,7 +1502,7 @@ public final class LoanAccountData {
                 acc.createStandingInstructionAtDisbursement, acc.paidInAdvance, acc.interestRatesPeriods, acc.isVariableInstallmentsAllowed,
                 acc.minimumGap, acc.maximumGap, acc.subStatus, acc.canUseForTopup, acc.clientActiveLoanOptions, acc.isTopup,
                 acc.closureLoanId, acc.closureLoanAccountNo, acc.topupAmount, acc.isEqualAmortization, acc.rates, acc.isRatesEnabled,
-                acc.fixedPrincipalPercentagePerInstallment, acc.delinquent, acc.simiprincipalGrace);
+                acc.fixedPrincipalPercentagePerInstallment, acc.delinquent, acc.simiprincipalGrace).copyBusinessTypes(acc);
     }
 
     public static LoanAccountData withLoanCalendarData(final LoanAccountData acc, final CalendarData calendarData) {
@@ -1525,7 +1531,7 @@ public final class LoanAccountData {
                 acc.createStandingInstructionAtDisbursement, acc.paidInAdvance, acc.interestRatesPeriods, acc.isVariableInstallmentsAllowed,
                 acc.minimumGap, acc.maximumGap, acc.subStatus, acc.canUseForTopup, acc.clientActiveLoanOptions, acc.isTopup,
                 acc.closureLoanId, acc.closureLoanAccountNo, acc.topupAmount, acc.isEqualAmortization, acc.rates, acc.isRatesEnabled,
-                acc.fixedPrincipalPercentagePerInstallment, acc.delinquent, acc.simiprincipalGrace);
+                acc.fixedPrincipalPercentagePerInstallment, acc.delinquent, acc.simiprincipalGrace).copyBusinessTypes(acc);
     }
 
     public static LoanAccountData withOriginalSchedule(final LoanAccountData acc, final LoanScheduleData originalSchedule) {
@@ -1555,7 +1561,7 @@ public final class LoanAccountData {
                 acc.createStandingInstructionAtDisbursement, acc.paidInAdvance, acc.interestRatesPeriods, acc.isVariableInstallmentsAllowed,
                 acc.minimumGap, acc.maximumGap, acc.subStatus, acc.canUseForTopup, acc.clientActiveLoanOptions, acc.isTopup,
                 acc.closureLoanId, acc.closureLoanAccountNo, acc.topupAmount, acc.isEqualAmortization, acc.rates, acc.isRatesEnabled,
-                acc.fixedPrincipalPercentagePerInstallment, acc.delinquent, acc.simiprincipalGrace);
+                acc.fixedPrincipalPercentagePerInstallment, acc.delinquent, acc.simiprincipalGrace).copyBusinessTypes(acc);
     }
 
     private LoanAccountData(final Long id, //
@@ -2039,6 +2045,25 @@ public final class LoanAccountData {
 
     public Integer getSimiprincipalGrace() {
         return simiprincipalGrace;
+    }
+
+    public void setBusinessTypes(final CodeValueData businessType, final CodeValueData subBusinessType) {
+        this.businessType = businessType;
+        this.subBusinessType = subBusinessType;
+    }
+
+    public void setBusinessTypeOptions(final Collection<CodeValueData> businessTypeOptions,
+            final Map<Long, Collection<CodeValueData>> subBusinessTypeOptions) {
+        this.businessTypeOptions = businessTypeOptions;
+        this.subBusinessTypeOptions = subBusinessTypeOptions;
+    }
+
+    private LoanAccountData copyBusinessTypes(final LoanAccountData other) {
+        this.businessType = other.businessType;
+        this.subBusinessType = other.subBusinessType;
+        this.businessTypeOptions = other.businessTypeOptions;
+        this.subBusinessTypeOptions = other.subBusinessTypeOptions;
+        return this;
     }
 
     public void setSimiprincipalGrace(Integer simiprincipalGrace) {

@@ -1016,6 +1016,23 @@ public class LoanApplicationWritePlatformServiceJpaRepositoryImpl implements Loa
                 final CodeValue loanPurpose = this.loanAssembler.findCodeValueByIdIfProvided(loanPurposeId);
                 existingLoanApplication.updateLoanPurpose(loanPurpose);
             }
+            if (changes.containsKey(LoanApiConstants.loanPurposeParameterName)) {
+                existingLoanApplication
+                        .updateLoanPurposeText(command.stringValueOfParameterNamed(LoanApiConstants.loanPurposeParameterName));
+            }
+
+            // Checked together: a new Business Type makes the previous Sub-Business Type invalid
+            final String businessTypeIdParamName = LoanApiConstants.businessTypeIdParameterName;
+            final String subBusinessTypeIdParamName = LoanApiConstants.subBusinessTypeIdParameterName;
+            if (changes.containsKey(businessTypeIdParamName) || changes.containsKey(subBusinessTypeIdParamName)) {
+                final Long businessTypeId = changes.containsKey(businessTypeIdParamName)
+                        ? command.longValueOfParameterNamed(businessTypeIdParamName)
+                        : existingLoanApplication.businessTypeId();
+                final Long subBusinessTypeId = changes.containsKey(subBusinessTypeIdParamName)
+                        ? command.longValueOfParameterNamed(subBusinessTypeIdParamName)
+                        : existingLoanApplication.subBusinessTypeId();
+                this.loanAssembler.updateBusinessTypes(existingLoanApplication, businessTypeId, subBusinessTypeId);
+            }
 
             final String loanOfficerIdParamName = "loanOfficerId";
             if (changes.containsKey(loanOfficerIdParamName)) {

@@ -1,13 +1,17 @@
-# Builds the API, frontend and DB images as tags of one Docker Hub repository
-# (<Repo>:db-<Tag>, <Repo>:api-<Tag>, <Repo>:frontend-<Tag>) and optionally
-# pushes them, so a testing laptop only needs docker\deploy's small files and
-# pulls the images itself.
+# Builds the API and frontend images as tags of one Docker Hub repository
+# (<Repo>:api-<Tag>, <Repo>:frontend-<Tag>) and optionally pushes them, so a
+# testing laptop only needs docker\deploy's small files and pulls the images itself.
+#
+# The database image (<Repo>:db-<Tag>) is NOT part of a normal release: deployed databases
+# never take a new image from a deploy. Build it only with -IncludeDb, when the DBA needs a
+# new MariaDB server image (applied with db.ps1 -Action upgrade-image) or for fresh installs.
 #
 #   docker login                       # once, as the Docker Hub account that owns the repo
 #   powershell -ExecutionPolicy Bypass -File docker\build-images.ps1 -Tag 1.0.0 -Push
 #
 # Options: -Repo pichoudam/mini_pawnshop_v1  -FrontendPath ..\Score-Management-System-Frontend
 #          -NoBuild (push/export what is already built)  -Export (also write deploy\images\score-images.tar for offline laptops)
+#          -IncludeDb (also build/push/export <Repo>:db-<Tag>)
 param(
     [Parameter(Mandatory = $true)][string]$Tag,
     [string]$Repo = 'pichoudam/mini_pawnshop_v1',
@@ -15,7 +19,8 @@ param(
     [string]$FrontendPath,
     [switch]$Push,
     [switch]$NoBuild,
-    [switch]$Export
+    [switch]$Export,
+    [switch]$IncludeDb
 )
 $ErrorActionPreference = 'Stop'
 if (-not $FrontendPath) { $FrontendPath = Join-Path $PSScriptRoot '..\..\Score-Management-System-Frontend' }
@@ -27,23 +32,25 @@ function Invoke-Docker {
     if ($LASTEXITCODE -ne 0) { throw "docker $($args -join ' ') failed with exit code $LASTEXITCODE" }
 }
 
-$images = @(
-    "${Repo}:db-$Tag",
-    "${Repo}:api-$Tag",
-    "${Repo}:frontend-$Tag"
-)
+$dbImage = "${Repo}:db-$Tag"
+$apiImage = "${Repo}:api-$Tag"
+$frontendImage = "${Repo}:frontend-$Tag"
+$images = @($apiImage, $frontendImage)
+if ($IncludeDb) { $images = @($dbImage) + $images }
 
 if (-not $NoBuild) {
     $FrontendPath = (Resolve-Path $FrontendPath).Path
 
-    Write-Host "==> Building $($images[0])"
-    Invoke-Docker build -f (Join-Path $repoRoot 'docker\db\Dockerfile') -t $images[0] $repoRoot
+    if ($IncludeDb) {
+        Write-Host "==> Building $dbImage"
+        Invoke-Docker build -f (Join-Path $repoRoot 'docker\db\Dockerfile') -t $dbImage $repoRoot
+    }
 
-    Write-Host "==> Building $($images[1]) (first build takes several minutes)"
-    Invoke-Docker build --target production -t $images[1] $repoRoot
+    Write-Host "==> Building $apiImage (first build takes several minutes)"
+    Invoke-Docker build --target production -t $apiImage $repoRoot
 
-    Write-Host "==> Building $($images[2])"
-    Invoke-Docker build --target production -t $images[2] $FrontendPath
+    Write-Host "==> Building $frontendImage"
+    Invoke-Docker build --target production -t $frontendImage $FrontendPath
 }
 
 if ($Push) {
@@ -52,6 +59,7 @@ if ($Push) {
         Invoke-Docker push $image
     }
     Write-Host "Pushed. On the testing laptop set IMAGE_TAG=$Tag in docker\deploy\.env and run start.ps1 (or start.sh)."
+    Write-Host 'If this release changes the database schema, the DBA then runs db.ps1 -Action migrate there.'
 }
 
 if ($Export) {

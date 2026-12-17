@@ -59,6 +59,7 @@ public class LoanRepaymentScheduleProcessingWrapper {
             period.updateChargePortion(feeChargesDueForRepaymentPeriod, feeChargesWaivedForRepaymentPeriod,
                     feeChargesWrittenOffForRepaymentPeriod, penaltyChargesDueForRepaymentPeriod, penaltyChargesWaivedForRepaymentPeriod,
                     penaltyChargesWrittenOffForRepaymentPeriod);
+            period.reopenIfOutstanding(currency);
 
             startDate = period.getDueDate();
         }

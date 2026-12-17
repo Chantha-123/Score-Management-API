@@ -68,6 +68,7 @@ import org.apache.fineract.portfolio.charge.service.ChargeReadPlatformService;
 import org.apache.fineract.portfolio.client.data.ClientData;
 import org.apache.fineract.portfolio.client.domain.ClientEnumerations;
 import org.apache.fineract.portfolio.client.service.ClientReadPlatformService;
+import org.apache.fineract.portfolio.collateral.api.CollateralApiConstants;
 import org.apache.fineract.portfolio.common.domain.PeriodFrequencyType;
 import org.apache.fineract.portfolio.common.service.CommonEnumerations;
 import org.apache.fineract.portfolio.floatingrates.data.InterestRatePeriodData;
@@ -589,7 +590,9 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService {
 
         public String loanSchema() {
             return "l.id as id, l.account_no as accountNo, l.external_id as externalId, l.fund_id as fundId, f.name as fundName,"
-                    + " l.loan_type_enum as loanType, l.loanpurpose_cv_id as loanPurposeId, cv.code_value as loanPurposeName,"
+                    + " l.loan_type_enum as loanType, l.loanpurpose_cv_id as loanPurposeId, l.loan_purpose as loanPurposeName,"
+                    + " l.business_type_cv_id as businessTypeId, cvbt.code_value as businessTypeName, cvbt.code_description as businessTypeDesc,"
+                    + " l.sub_business_type_cv_id as subBusinessTypeId, cvsbt.code_value as subBusinessTypeName, cvsbt.code_description as subBusinessTypeDesc,"
                     + " lp.id as loanProductId, lp.name as loanProductName, lp.description as loanProductDescription,"
                     + " lp.is_linked_to_floating_interest_rates as isLoanProductLinkedToFloatingRate, "
                     + " lp.allow_variabe_installments as isvariableInstallmentsAllowed, "
@@ -683,7 +686,8 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService {
                     + " left join m_appuser wbu on wbu.id = l.withdrawnon_userid"
                     + " left join m_appuser abu on abu.id = l.approvedon_userid"
                     + " left join m_appuser dbu on dbu.id = l.disbursedon_userid" + " left join m_appuser cbu on cbu.id = l.closedon_userid"
-                    + " left join m_code_value cv on cv.id = l.loanpurpose_cv_id"
+                    + " left join m_code_value cvbt on cvbt.id = l.business_type_cv_id"
+                    + " left join m_code_value cvsbt on cvsbt.id = l.sub_business_type_cv_id"
                     + " left join m_code_value codev on codev.id = l.writeoff_reason_cv_id"
                     + " left join ref_loan_transaction_processing_strategy lps on lps.id = l.loan_transaction_strategy_id"
                     + " left join m_product_loan_variable_installment_config lpvi on lpvi.loan_product_id = l.product_id"
@@ -1015,6 +1019,16 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService {
                     closureLoanAccountNo, topupAmount, isEqualAmortization, fixedPrincipalPercentagePerInstallment);
 
             loanAcccountData.setSimiprincipalGrace(simiprincipalGrace);
+
+            final Long businessTypeId = JdbcSupport.getLong(rs, "businessTypeId");
+            final Long subBusinessTypeId = JdbcSupport.getLong(rs, "subBusinessTypeId");
+            loanAcccountData.setBusinessTypes(
+                    businessTypeId == null ? null
+                            : CodeValueData.instance(businessTypeId, rs.getString("businessTypeName"), rs.getString("businessTypeDesc"),
+                                    true),
+                    subBusinessTypeId == null ? null
+                            : CodeValueData.instance(subBusinessTypeId, rs.getString("subBusinessTypeName"),
+                                    rs.getString("subBusinessTypeDesc"), true));
 
             return loanAcccountData;
         }
@@ -1431,7 +1445,7 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService {
                 .retreiveTransactionProcessingStrategies();
         final Collection<CodeValueData> loanPurposeOptions = this.codeValueReadPlatformService.retrieveCodeValuesByCode("LoanPurpose");
         final Collection<CodeValueData> loanCollateralOptions = this.codeValueReadPlatformService
-                .retrieveCodeValuesByCode("LoanCollateral");
+                .retrieveCodeValuesByCode(CollateralApiConstants.COLLATERAL_CODE_NAME);
         Collection<ChargeData> chargeOptions = null;
         if (loanProduct.getMultiDisburseLoan()) {
             chargeOptions = this.chargeReadPlatformService.retrieveLoanProductApplicableCharges(productId,

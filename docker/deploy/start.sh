@@ -1,70 +1,76 @@
 #!/bin/sh
-# Starts the test stack on a Linux/macOS laptop.  Usage: ./start.sh [up|down|ps|logs|pull|load]
-# Updating: set IMAGE_TAG in .env and run again. Only the API and UI images change; the database keeps
-# its current image (set DB_IMAGE_TAG in .env to change it on purpose).
-set -eu
-cd "$(dirname "$0")"
+# Deploys / starts the app (API + UI) on a Linux/macOS laptop.  Usage: ./start.sh [up|down|ps|logs|pull|load]
+# Deploying a new version: set IMAGE_TAG in .env and run again. Only the API and UI containers change.
+# The database is a separate stack (compose.db.yml) that this script never recreates, upgrades or
+# migrates: it only creates it on the very first install and starts it if stopped. DBA: ./db.sh
+. "$(dirname "$0")/common.sh"
 action="${1:-up}"
 
-if [ ! -f .env ]; then
-  gen() { tr -dc 'a-z0-9' </dev/urandom | head -c 24; }
-  sed -e "s/^DB_ROOT_PASSWORD=\$/DB_ROOT_PASSWORD=$(gen)/" \
-      -e "s/^DB_PASSWORD=\$/DB_PASSWORD=$(gen)/" .env.example > .env
-  echo "Created .env with generated database passwords (keep this file)."
-fi
-envval() { v=$(grep "^$1=" .env | head -n1 | cut -d= -f2-); echo "${v:-$2}"; }
-
-repo=$(envval IMAGE_REPO pichoudam/mini_pawnshop_v1); tag=$(envval IMAGE_TAG "")
+tag=$(envval IMAGE_TAG "")
 [ -n "$tag" ] || { echo "Set IMAGE_TAG in .env to the pushed version (e.g. IMAGE_TAG=1.0.0)." >&2; exit 1; }
 
-# IMAGE_TAG updates only the API and UI. The database image is ignored on updates: unless DB_IMAGE_TAG
-# is set in .env, keep the db-<tag> the existing db container runs (first install: db-IMAGE_TAG).
-dbtag=$(envval DB_IMAGE_TAG "")
-if [ -z "$dbtag" ]; then
-  dbid=$(docker compose ps -a -q db 2>/dev/null || true)
-  if [ -n "$dbid" ]; then
-    dbimage=$(docker inspect -f '{{.Config.Image}}' "$dbid" 2>/dev/null || true)
-    case "$dbimage" in *:db-*) dbtag=${dbimage##*:db-} ;; esac
-  fi
-  [ -n "$dbtag" ] || dbtag=$tag
-fi
-export DB_IMAGE_TAG="$dbtag"   # read by compose.yml for the db service image
-echo "Images: api/frontend $repo:*-$tag, database $repo:db-$dbtag"
-
-image_name() { if [ "$1" = db ]; then echo "$repo:db-$dbtag"; else echo "$repo:$1-$tag"; fi; }
-missing_services() {
-  for svc in db api frontend; do
-    docker image inspect "$(image_name "$svc")" >/dev/null 2>&1 || printf ' %s' "$svc"
-  done
-}
-missing_images() { for svc in $(missing_services); do printf ' %s' "$(image_name "$svc")"; done; }
-
-# Offline laptops: images/score-images.tar (build-images.ps1 -Export) instead of Docker Hub.
-if [ "$action" = load ] || { [ "$action" = up ] && [ -f images/score-images.tar ] && [ -n "$(missing_images)" ]; }; then
-  echo "Loading images from images/score-images.tar ..."
-  docker load -i images/score-images.tar
-fi
-
-if [ "$action" = pull ] || { [ "$action" = up ] && [ -n "$(missing_images)" ]; }; then
-  # Pull refreshes API and UI; the database image is pulled only when it is not on this laptop yet.
-  services="api frontend"
-  case " $(missing_services) " in *" db "*) services="$services db" ;; esac
-  echo "Pulling $services from Docker Hub ..."
-  # shellcheck disable=SC2086
-  docker compose pull $services
-fi
-
 case "$action" in
-  load|pull)
-    missing=$(missing_images)
-    [ -z "$missing" ] || { echo "Image(s) not found:$missing" >&2; exit 1; }
-    echo "All images present."; exit 0 ;;
-  down) exec docker compose down ;;
-  ps)   exec docker compose ps ;;
+  down) exec docker compose down ;;   # app only; the database keeps running (./db.sh stop)
+  ps)   docker compose ps; exec docker compose -f compose.db.yml ps ;;
   logs) exec docker compose logs -f --tail 100 ;;
 esac
 
-docker compose up -d --wait --wait-timeout 900
+# DB_IMAGE_TAG is pinned once, then left alone: IMAGE_TAG never moves the database image.
+if [ "$action" = up ]; then
+  legacy_tag=$(remove_legacy_db)
+  init_db_resources
+  if [ -z "$(envval DB_IMAGE_TAG "")" ]; then
+    pin=$legacy_tag
+    if [ -z "$pin" ] && [ -n "$(db_id)" ]; then
+      img=$(docker inspect -f '{{.Config.Image}}' "$(db_id)")
+      case "$img" in *:db-*) pin=${img##*:db-} ;; esac
+    fi
+    [ -n "$pin" ] || pin=$tag
+    setenvval DB_IMAGE_TAG "$pin"
+    echo "Pinned DB_IMAGE_TAG=$pin in .env (changed only by the DBA from now on)."
+  fi
+fi
+db_image="$repo:db-$(envval DB_IMAGE_TAG "$tag")"
+echo "App: $repo:api/frontend-$tag   Database (untouched): $db_image"
+
+missing_app() { for i in "$repo:api-$tag" "$repo:frontend-$tag"; do has_image "$i" || printf ' %s' "$i"; done; }
+
+# Offline laptops: images/score-images.tar (build-images.ps1 -Export) instead of Docker Hub.
+if [ "$action" = load ] || { [ "$action" = up ] && [ -f images/score-images.tar ] && [ -n "$(missing_app)" ]; }; then
+  echo "Loading images from images/score-images.tar ..."
+  docker load -i images/score-images.tar
+fi
+if [ "$action" = pull ] || { [ "$action" = up ] && [ -n "$(missing_app)" ]; }; then
+  echo "Pulling api, frontend from Docker Hub ..."
+  docker compose pull api frontend
+fi
+# The database image is fetched only for a first install (never re-pulled on a deploy).
+if [ "$action" = up ] && [ -z "$(db_id)" ] && ! has_image "$db_image"; then
+  echo "Pulling $db_image (first install) ..."
+  docker pull "$db_image"
+fi
+case "$action" in
+  load|pull)
+    missing=$(missing_app)
+    [ -z "$missing" ] || { echo "Image(s) not found:$missing" >&2; exit 1; }
+    echo "App images present."; exit 0 ;;
+esac
+
+# --no-recreate: an existing db container is only started if stopped, never replaced.
+echo "Database: starting if stopped (never recreated by a deploy) ..."
+dbc up -d --no-recreate
+wait_healthy "$(db_id)" db
+
+if [ "$fresh_db" = 1 ]; then
+  # Empty database: the API must create the tenant store and bring the schema to its version once.
+  api_migrate
+  docker compose up -d frontend
+else
+  docker compose up -d
+  echo "Waiting for the API to become healthy ..."
+  wait_api
+fi
+
 web=$(envval WEB_PORT 9002); api=$(envval API_PORT 8443)
 echo
 echo "Ready. Login: mifos / password (change it after first login)."
@@ -76,13 +82,15 @@ for ip in $ips; do
   # Skip Docker's own bridge networks.
   case "$ip" in 172.1[7-9].*|172.2[0-9].*|172.3[01].*) ;; *) echo "  LAN         : http://$ip:$web/" ;; esac
 done
+echo
+echo "If this release has database changes, the DBA applies them: ./db.sh migrate (or ./db.sh sql <script>)."
 
 dbbind=$(envval DB_BIND_ADDRESS 127.0.0.1); dbport=$(envval DB_PORT 3306)
 echo
 echo "DBeaver (MariaDB): database fineract_default, user fineract, password = DB_PASSWORD in .env"
 echo "  This laptop : localhost:$dbport"
 if [ "$dbbind" = 127.0.0.1 ]; then
-  echo "  Other PCs   : disabled (set DB_BIND_ADDRESS=0.0.0.0 in .env and rerun)"
+  echo "  Other PCs   : disabled (set DB_BIND_ADDRESS=0.0.0.0 in .env and run ./db.sh up)"
 else
   for ip in $ips; do
     case "$ip" in 172.1[7-9].*|172.2[0-9].*|172.3[01].*) ;; *) echo "  LAN         : $ip:$dbport" ;; esac

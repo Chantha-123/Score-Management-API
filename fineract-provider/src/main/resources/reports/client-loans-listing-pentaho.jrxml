@@ -21,7 +21,7 @@
 -->
 
 <!-- Stretchy report "Client Loans Listing(Pentaho)" (report_type = Jasper), converted from the SQL of the Table report "Client Loans Listing".
-     Run with R_officeId, R_loanOfficerId, R_currencyId, R_fundId, R_loanProductId, R_loanPurposeId (-1 = All, -10 = none/blank for officer, fund and purpose). Clients without loans are listed too. -->
+     Run with R_officeId, R_loanOfficerId, R_currencyId, R_fundId, R_loanProductId (-1 = All, -10 = none/blank for officer and fund). Clients without loans are listed too. -->
 <jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports"
               xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
               xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd"
@@ -72,9 +72,6 @@
     <parameter name="loanProductId" class="java.lang.Long">
         <defaultValueExpression><![CDATA[-1L]]></defaultValueExpression>
     </parameter>
-    <parameter name="loanPurposeId" class="java.lang.Long">
-        <defaultValueExpression><![CDATA[-1L]]></defaultValueExpression>
-    </parameter>
 
     <queryString>
         <![CDATA[
@@ -82,7 +79,6 @@ SELECT (SELECT so.name FROM m_office so WHERE so.id = $P{officeId}) AS selected_
        (SELECT ss.display_name FROM m_staff ss WHERE ss.id = $P{loanOfficerId}) AS selected_loan_officer,
        (SELECT sp.name FROM m_product_loan sp WHERE sp.id = $P{loanProductId}) AS selected_loan_product,
        (SELECT sf.name FROM m_fund sf WHERE sf.id = $P{fundId}) AS selected_fund,
-       (SELECT sc.code_value FROM m_code_value sc WHERE sc.id = $P{loanPurposeId}) AS selected_loan_purpose,
        ounder.id AS office_id,
        CONCAT(REPEAT('..', LENGTH(ounder.hierarchy) - LENGTH(REPLACE(ounder.hierarchy, '.', '')) - 1), ounder.name) AS office_name,
        c.account_no AS client_account_no,
@@ -94,7 +90,7 @@ SELECT (SELECT so.name FROM m_office so WHERE so.id = $P{officeId}) AS selected_
        p.name AS product_name,
        st.enum_message_property AS loan_status,
        f.name AS fund_name,
-       purp.code_value AS loan_purpose,
+       l.loan_purpose,
        COALESCE(cur.display_symbol, l.currency_code) AS currency,
        l.principal_amount,
        l.arrearstolerance_amount AS arrears_tolerance_amount,
@@ -139,14 +135,12 @@ LEFT JOIN r_enum_value tf ON tf.enum_name = 'term_period_frequency_enum' AND tf.
 LEFT JOIN r_enum_value icp ON icp.enum_name = 'interest_calculated_in_period_enum' AND icp.enum_id = l.interest_calculated_in_period_enum
 LEFT JOIN r_enum_value rf ON rf.enum_name = 'repayment_period_frequency_enum' AND rf.enum_id = l.repayment_period_frequency_enum
 LEFT JOIN r_enum_value am ON am.enum_name = 'amortization_method_enum' AND am.enum_id = l.amortization_method_enum
-LEFT JOIN m_code_value purp ON purp.id = l.loanpurpose_cv_id
 LEFT JOIN m_currency cur ON cur.code = l.currency_code
 WHERE o.id = $P{officeId}
   AND ($P{currencyId} = '-1' OR l.currency_code = $P{currencyId})
   AND ($P{loanProductId} = -1 OR l.product_id = $P{loanProductId})
   AND ($P{loanOfficerId} = -1 OR COALESCE(l.loan_officer_id, -10) = $P{loanOfficerId})
   AND ($P{fundId} = -1 OR COALESCE(l.fund_id, -10) = $P{fundId})
-  AND ($P{loanPurposeId} = -1 OR COALESCE(l.loanpurpose_cv_id, -10) = $P{loanPurposeId})
 ORDER BY ounder.hierarchy, c.account_no, l.id
         ]]>
     </queryString>
@@ -156,7 +150,6 @@ ORDER BY ounder.hierarchy, c.account_no, l.id
     <field name="selected_loan_officer" class="java.lang.String"/>
     <field name="selected_loan_product" class="java.lang.String"/>
     <field name="selected_fund" class="java.lang.String"/>
-    <field name="selected_loan_purpose" class="java.lang.String"/>
     <field name="office_id" class="java.lang.Long"/>
     <field name="office_name" class="java.lang.String"/>
     <field name="client_account_no" class="java.lang.String"/>
@@ -269,14 +262,6 @@ ORDER BY ounder.hierarchy, c.account_no, l.id
             <textField textAdjust="StretchHeight">
                 <reportElement style="Value" x="80" y="66" width="311" height="18"/>
                 <textFieldExpression><![CDATA[$P{fundId} == -1L ? "All" : ($P{fundId} == -10L ? "None" : $F{selected_fund})]]></textFieldExpression>
-            </textField>
-            <staticText>
-                <reportElement style="Label" x="401" y="66" width="80" height="18"/>
-                <text><![CDATA[Loan Purpose]]></text>
-            </staticText>
-            <textField textAdjust="StretchHeight">
-                <reportElement style="Value" x="481" y="66" width="311" height="18"/>
-                <textFieldExpression><![CDATA[$P{loanPurposeId} == -1L ? "All" : ($P{loanPurposeId} == -10L ? "None" : $F{selected_loan_purpose})]]></textFieldExpression>
             </textField>
         </band>
     </title>
@@ -484,7 +469,7 @@ ORDER BY ounder.hierarchy, c.account_no, l.id
                     <reportElement x="565" y="0" width="55" height="18"/>
                     <textFieldExpression><![CDATA[$F{fund_name}]]></textFieldExpression>
                 </textField>
-                <textField>
+                <textField textAdjust="StretchHeight">
                     <reportElement x="620" y="0" width="70" height="18"/>
                     <textFieldExpression><![CDATA[$F{loan_purpose}]]></textFieldExpression>
                 </textField>

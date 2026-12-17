@@ -21,7 +21,7 @@
 -->
 
 <!-- Stretchy report "Active Loans by Disbursal Period(Pentaho)" (report_type = Jasper), converted from the SQL of the Table report "Active Loans by Disbursal Period".
-     Run with R_officeId, R_loanOfficerId, R_currencyId, R_fundId, R_loanProductId, R_loanPurposeId, R_startDate, R_endDate (yyyy-MM-dd) (-1 = All, -10 = none/blank for officer, fund and purpose). -->
+     Run with R_officeId, R_loanOfficerId, R_currencyId, R_fundId, R_loanProductId, R_startDate, R_endDate (yyyy-MM-dd) (-1 = All, -10 = none/blank for officer and fund). -->
 <jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports"
               xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
               xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd"
@@ -72,9 +72,6 @@
     <parameter name="loanProductId" class="java.lang.Long">
         <defaultValueExpression><![CDATA[-1L]]></defaultValueExpression>
     </parameter>
-    <parameter name="loanPurposeId" class="java.lang.Long">
-        <defaultValueExpression><![CDATA[-1L]]></defaultValueExpression>
-    </parameter>
     <parameter name="startDate" class="java.util.Date">
         <!-- First day of the business month -->
         <defaultValueExpression><![CDATA[java.sql.Date.valueOf(new java.sql.Date($P{currentDate}.getTime()).toLocalDate().withDayOfMonth(1))]]></defaultValueExpression>
@@ -89,7 +86,6 @@ SELECT (SELECT so.name FROM m_office so WHERE so.id = $P{officeId}) AS selected_
        (SELECT ss.display_name FROM m_staff ss WHERE ss.id = $P{loanOfficerId}) AS selected_loan_officer,
        (SELECT sp.name FROM m_product_loan sp WHERE sp.id = $P{loanProductId}) AS selected_loan_product,
        (SELECT sf.name FROM m_fund sf WHERE sf.id = $P{fundId}) AS selected_fund,
-       (SELECT sc.code_value FROM m_code_value sc WHERE sc.id = $P{loanPurposeId}) AS selected_loan_purpose,
        ounder.id AS office_id,
        CONCAT(REPEAT('..', LENGTH(ounder.hierarchy) - LENGTH(REPLACE(ounder.hierarchy, '.', '')) - 1), ounder.name) AS office_name,
        l.currency_code,
@@ -119,7 +115,6 @@ WHERE o.id = $P{officeId}
   AND ($P{loanProductId} = -1 OR l.product_id = $P{loanProductId})
   AND ($P{loanOfficerId} = -1 OR COALESCE(l.loan_officer_id, -10) = $P{loanOfficerId})
   AND ($P{fundId} = -1 OR COALESCE(l.fund_id, -10) = $P{fundId})
-  AND ($P{loanPurposeId} = -1 OR COALESCE(l.loanpurpose_cv_id, -10) = $P{loanPurposeId})
   AND l.disbursedon_date BETWEEN $P{startDate} AND $P{endDate}
   AND l.loan_status_id = 300
 ORDER BY ounder.hierarchy, l.currency_code, c.account_no, l.account_no
@@ -131,7 +126,6 @@ ORDER BY ounder.hierarchy, l.currency_code, c.account_no, l.account_no
     <field name="selected_loan_officer" class="java.lang.String"/>
     <field name="selected_loan_product" class="java.lang.String"/>
     <field name="selected_fund" class="java.lang.String"/>
-    <field name="selected_loan_purpose" class="java.lang.String"/>
     <field name="office_id" class="java.lang.Long"/>
     <field name="office_name" class="java.lang.String"/>
     <field name="currency_code" class="java.lang.String"/>
@@ -250,14 +244,6 @@ ORDER BY ounder.hierarchy, l.currency_code, c.account_no, l.account_no
             <textField textAdjust="StretchHeight">
                 <reportElement style="Value" x="80" y="66" width="311" height="18"/>
                 <textFieldExpression><![CDATA[$P{fundId} == -1L ? "All" : ($P{fundId} == -10L ? "None" : $F{selected_fund})]]></textFieldExpression>
-            </textField>
-            <staticText>
-                <reportElement style="Label" x="401" y="66" width="80" height="18"/>
-                <text><![CDATA[Loan Purpose]]></text>
-            </staticText>
-            <textField textAdjust="StretchHeight">
-                <reportElement style="Value" x="481" y="66" width="311" height="18"/>
-                <textFieldExpression><![CDATA[$P{loanPurposeId} == -1L ? "All" : ($P{loanPurposeId} == -10L ? "None" : $F{selected_loan_purpose})]]></textFieldExpression>
             </textField>
             <staticText>
                 <reportElement style="Label" x="0" y="86" width="80" height="18"/>

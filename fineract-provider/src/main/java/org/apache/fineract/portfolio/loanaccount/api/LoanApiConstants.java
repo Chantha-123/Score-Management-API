@@ -45,6 +45,10 @@ public interface LoanApiConstants {
 
     String transactionProcessingStrategyIdParameterName = "transactionProcessingStrategyId";
     String loanPurposeIdParameterName = "loanPurposeId";
+    String loanPurposeParameterName = "loanPurpose";
+    int LOAN_PURPOSE_MAX_LENGTH = 500;
+    String businessTypeIdParameterName = "businessTypeId";
+    String subBusinessTypeIdParameterName = "subBusinessTypeId";
     String loanOfficerIdParameterName = "loanOfficerId";
     String fundIdParameterName = "fundId";
     String externalIdParameterName = "externalId";

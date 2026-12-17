@@ -20,8 +20,8 @@
 
 -->
 <!-- Stretchy report "Portfolio at Risk(Pentaho)" (report_type = Jasper).
-     Run with R_officeId, R_loanOfficerId, R_currencyId, R_fundId, R_loanProductId, R_loanPurposeId
-     (-1 = All; -10 = blank loan officer / fund / purpose), R_parType (1 Principal Only, 2 Principal + Interest,
+     Run with R_officeId, R_loanOfficerId, R_currencyId, R_fundId, R_loanProductId
+     (-1 = All; -10 = blank loan officer / fund), R_parType (1 Principal Only, 2 Principal + Interest,
      3 Principal + Interest + Fees, 4 Principal + Interest + Fees + Penalties). One row per currency of active loans. -->
 <jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports"
               xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -66,9 +66,6 @@
     <parameter name="loanProductId" class="java.lang.Long">
         <defaultValueExpression><![CDATA[-1L]]></defaultValueExpression>
     </parameter>
-    <parameter name="loanPurposeId" class="java.lang.Long">
-        <defaultValueExpression><![CDATA[-1L]]></defaultValueExpression>
-    </parameter>
     <parameter name="parType" class="java.lang.Long">
         <!-- 1 Principal Only, 2 + Interest, 3 + Fees, 4 + Penalties (the stretchy default 0 is "invalid PAR Type") -->
         <defaultValueExpression><![CDATA[1L]]></defaultValueExpression>
@@ -80,7 +77,6 @@ SELECT y.selected_office_name,
        (SELECT s.display_name FROM m_staff s WHERE s.id = $P{loanOfficerId}) AS filter_loan_officer,
        (SELECT p.name FROM m_product_loan p WHERE p.id = $P{loanProductId}) AS filter_product,
        (SELECT fu.name FROM m_fund fu WHERE fu.id = $P{fundId}) AS filter_fund,
-       (SELECT cv.code_value FROM m_code_value cv WHERE cv.id = $P{loanPurposeId}) AS filter_loan_purpose,
        CASE WHEN $P{parType} = 1 THEN 'Principal Only'
             WHEN $P{parType} = 2 THEN 'Principal + Interest'
             WHEN $P{parType} = 3 THEN 'Principal + Interest + Fees'
@@ -135,7 +131,6 @@ FROM (SELECT x.*,
               AND ($P{loanProductId} = -1 OR l.product_id = $P{loanProductId})
               AND ($P{loanOfficerId} = -1 OR COALESCE(l.loan_officer_id, -10) = $P{loanOfficerId})
               AND ($P{fundId} = -1 OR COALESCE(l.fund_id, -10) = $P{fundId})
-              AND ($P{loanPurposeId} = -1 OR COALESCE(l.loanpurpose_cv_id, -10) = $P{loanPurposeId})
               AND l.loan_status_id = 300
             GROUP BY o.name, l.currency_code, cur.display_symbol) x) y
 ORDER BY y.currency_code
@@ -146,7 +141,6 @@ ORDER BY y.currency_code
     <field name="filter_loan_officer" class="java.lang.String"/>
     <field name="filter_product" class="java.lang.String"/>
     <field name="filter_fund" class="java.lang.String"/>
-    <field name="filter_loan_purpose" class="java.lang.String"/>
     <field name="par_type_name" class="java.lang.String"/>
     <field name="currency_code" class="java.lang.String"/>
     <field name="currency" class="java.lang.String"/>
@@ -208,8 +202,7 @@ ORDER BY y.currency_code
             <textField textAdjust="StretchHeight">
                 <reportElement style="Value" x="70" y="66" width="732" height="18"/>
                 <textFieldExpression><![CDATA["Product: " + ($P{loanProductId} == -1L ? "All" : $F{filter_product})
-    + "     Fund: " + ($P{fundId} == -1L ? "All" : $P{fundId} == -10L ? "(No fund)" : $F{filter_fund})
-    + "     Loan Purpose: " + ($P{loanPurposeId} == -1L ? "All" : $P{loanPurposeId} == -10L ? "(No purpose)" : $F{filter_loan_purpose})]]></textFieldExpression>
+    + "     Fund: " + ($P{fundId} == -1L ? "All" : $P{fundId} == -10L ? "(No fund)" : $F{filter_fund})]]></textFieldExpression>
             </textField>
         </band>
     </title>

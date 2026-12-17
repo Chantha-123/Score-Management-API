@@ -20,8 +20,8 @@
 
 -->
 <!-- Stretchy report "Loans Awaiting Disbursal(Pentaho)" (report_type = Jasper).
-     Run with R_officeId, R_loanOfficerId, R_currencyId, R_fundId, R_loanProductId, R_loanPurposeId
-     (-1 = All; -10 = blank loan officer / fund / purpose). Days to disbursal are counted from the business date. -->
+     Run with R_officeId, R_loanOfficerId, R_currencyId, R_fundId, R_loanProductId
+     (-1 = All; -10 = blank loan officer / fund). Days to disbursal are counted from the business date. -->
 <jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports"
               xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
               xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd"
@@ -65,9 +65,6 @@
     <parameter name="loanProductId" class="java.lang.Long">
         <defaultValueExpression><![CDATA[-1L]]></defaultValueExpression>
     </parameter>
-    <parameter name="loanPurposeId" class="java.lang.Long">
-        <defaultValueExpression><![CDATA[-1L]]></defaultValueExpression>
-    </parameter>
 
     <queryString>
         <![CDATA[
@@ -75,7 +72,6 @@ SELECT o.name AS selected_office_name,
        (SELECT s.display_name FROM m_staff s WHERE s.id = $P{loanOfficerId}) AS filter_loan_officer,
        (SELECT p.name FROM m_product_loan p WHERE p.id = $P{loanProductId}) AS filter_product,
        (SELECT fu.name FROM m_fund fu WHERE fu.id = $P{fundId}) AS filter_fund,
-       (SELECT cv.code_value FROM m_code_value cv WHERE cv.id = $P{loanPurposeId}) AS filter_loan_purpose,
        ounder.id AS office_id,
        CONCAT(REPEAT('..', LENGTH(ounder.hierarchy) - LENGTH(REPLACE(ounder.hierarchy, '.', '')) - 1), ounder.name) AS office_name,
        c.account_no AS client_account_no,
@@ -91,7 +87,7 @@ SELECT o.name AS selected_office_name,
        l.annual_nominal_interest_rate AS annual_interest_rate,
        l.approvedon_date AS approved_on,
        l.expected_disbursedon_date AS expected_disbursal_on,
-       purp.code_value AS loan_purpose,
+       l.loan_purpose,
        lo.display_name AS loan_officer_name
 FROM m_office o
 JOIN m_office ounder ON ounder.hierarchy LIKE CONCAT(o.hierarchy, '%')
@@ -102,14 +98,12 @@ JOIN m_product_loan pl ON pl.id = l.product_id
 LEFT JOIN m_staff lo ON lo.id = l.loan_officer_id
 LEFT JOIN m_currency cur ON cur.code = l.currency_code
 LEFT JOIN m_fund f ON f.id = l.fund_id
-LEFT JOIN m_code_value purp ON purp.id = l.loanpurpose_cv_id
 LEFT JOIN r_enum_value tf ON tf.enum_name = 'term_period_frequency_enum' AND tf.enum_id = l.term_period_frequency_enum
 WHERE o.id = $P{officeId}
   AND ($P{currencyId} = '-1' OR l.currency_code = $P{currencyId})
   AND ($P{loanProductId} = -1 OR l.product_id = $P{loanProductId})
   AND ($P{loanOfficerId} = -1 OR COALESCE(l.loan_officer_id, -10) = $P{loanOfficerId})
   AND ($P{fundId} = -1 OR COALESCE(l.fund_id, -10) = $P{fundId})
-  AND ($P{loanPurposeId} = -1 OR COALESCE(l.loanpurpose_cv_id, -10) = $P{loanPurposeId})
   AND l.loan_status_id = 200
 ORDER BY ounder.hierarchy, l.currency_code, l.expected_disbursedon_date, c.account_no
         ]]>
@@ -119,7 +113,6 @@ ORDER BY ounder.hierarchy, l.currency_code, l.expected_disbursedon_date, c.accou
     <field name="filter_loan_officer" class="java.lang.String"/>
     <field name="filter_product" class="java.lang.String"/>
     <field name="filter_fund" class="java.lang.String"/>
-    <field name="filter_loan_purpose" class="java.lang.String"/>
     <field name="office_id" class="java.lang.Long"/>
     <field name="office_name" class="java.lang.String"/>
     <field name="client_account_no" class="java.lang.String"/>
@@ -221,8 +214,7 @@ ORDER BY ounder.hierarchy, l.currency_code, l.expected_disbursedon_date, c.accou
             <textField textAdjust="StretchHeight">
                 <reportElement style="Value" x="70" y="66" width="732" height="18"/>
                 <textFieldExpression><![CDATA["Product: " + ($P{loanProductId} == -1L ? "All" : $F{filter_product})
-    + "     Fund: " + ($P{fundId} == -1L ? "All" : $P{fundId} == -10L ? "(No fund)" : $F{filter_fund})
-    + "     Loan Purpose: " + ($P{loanPurposeId} == -1L ? "All" : $P{loanPurposeId} == -10L ? "(No purpose)" : $F{filter_loan_purpose})]]></textFieldExpression>
+    + "     Fund: " + ($P{fundId} == -1L ? "All" : $P{fundId} == -10L ? "(No fund)" : $F{filter_fund})]]></textFieldExpression>
             </textField>
         </band>
     </title>

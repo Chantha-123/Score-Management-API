@@ -198,6 +198,18 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom {
     @JoinColumn(name = "loanpurpose_cv_id", nullable = true)
     private CodeValue loanPurpose;
 
+    /** Free text purpose, the value shown to users. Holds the code value name when the purpose was picked from the list. */
+    @Column(name = "loan_purpose", length = LoanApiConstants.LOAN_PURPOSE_MAX_LENGTH)
+    private String loanPurposeText;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "business_type_cv_id", nullable = true)
+    private CodeValue businessType;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "sub_business_type_cv_id", nullable = true)
+    private CodeValue subBusinessType;
+
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "loan_transaction_strategy_id", nullable = true)
     private LoanTransactionProcessingStrategy transactionProcessingStrategy;
@@ -480,6 +492,7 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom {
         this.fund = fund;
         this.loanOfficer = loanOfficer;
         this.loanPurpose = loanPurpose;
+        this.loanPurposeText = loanPurpose == null ? null : loanPurpose.label();
 
         this.transactionProcessingStrategy = transactionProcessingStrategy;
         this.loanProduct = loanProduct;
@@ -1130,6 +1143,28 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom {
 
     public void updateLoanPurpose(final CodeValue loanPurpose) {
         this.loanPurpose = loanPurpose;
+        this.loanPurposeText = loanPurpose == null ? null : loanPurpose.label();
+    }
+
+    /** Sets a typed purpose; a code value link that no longer matches the text is dropped. */
+    public void updateLoanPurposeText(final String newLoanPurposeText) {
+        this.loanPurposeText = StringUtils.trimToNull(newLoanPurposeText);
+        if (this.loanPurpose != null && !this.loanPurpose.label().equals(this.loanPurposeText)) {
+            this.loanPurpose = null;
+        }
+    }
+
+    public void updateBusinessTypes(final CodeValue businessType, final CodeValue subBusinessType) {
+        this.businessType = businessType;
+        this.subBusinessType = subBusinessType;
+    }
+
+    public Long businessTypeId() {
+        return this.businessType == null ? null : this.businessType.getId();
+    }
+
+    public Long subBusinessTypeId() {
+        return this.subBusinessType == null ? null : this.subBusinessType.getId();
     }
 
     public void updateLoanOfficerOnLoanApplication(final Staff newLoanOfficer) {
@@ -1482,6 +1517,21 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom {
         if (command.isChangeInLongParameterNamed(loanPurposeIdParamName, existingLoanPurposeId)) {
             final Long newValue = command.longValueOfParameterNamed(loanPurposeIdParamName);
             actualChanges.put(loanPurposeIdParamName, newValue);
+        }
+
+        if (command.isChangeInStringParameterNamed(LoanApiConstants.loanPurposeParameterName, this.loanPurposeText)) {
+            actualChanges.put(LoanApiConstants.loanPurposeParameterName,
+                    command.stringValueOfParameterNamed(LoanApiConstants.loanPurposeParameterName));
+        }
+
+        if (command.isChangeInLongParameterNamed(LoanApiConstants.businessTypeIdParameterName, businessTypeId())) {
+            actualChanges.put(LoanApiConstants.businessTypeIdParameterName,
+                    command.longValueOfParameterNamed(LoanApiConstants.businessTypeIdParameterName));
+        }
+
+        if (command.isChangeInLongParameterNamed(LoanApiConstants.subBusinessTypeIdParameterName, subBusinessTypeId())) {
+            actualChanges.put(LoanApiConstants.subBusinessTypeIdParameterName,
+                    command.longValueOfParameterNamed(LoanApiConstants.subBusinessTypeIdParameterName));
         }
 
         final String strategyIdParamName = "transactionProcessingStrategyId";
@@ -6995,7 +7045,7 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom {
     }
 
     public void setLoanPurpose(CodeValue loanPurpose) {
-        this.loanPurpose = loanPurpose;
+        updateLoanPurpose(loanPurpose);
     }
 
     public LoanTransactionProcessingStrategy getTransactionProcessingStrategy() {
