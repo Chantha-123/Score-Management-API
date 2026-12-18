@@ -95,7 +95,6 @@ class JasperAccountingReportsTest {
         // header rows carry the subtotals of their sub-accounts; grand totals add detail rows only
         rows.add(khrUsdRow("111101", "Cash on Hand and in Vault – KHR", 2, "8000000", "0", "0", "0", "2000", "0", 0));
         rows.add(khrUsdRow("11110101", "Cash on Hand and in Vault – KHR", 1, "8000000", "0", "0", "0", "2000", "0", 0));
-        rows.add(khrUsdRow("11110102", "Cash on Hand and in Vault – Petty Cash – KHR", 1, "0", "0", "0", "0", "0", "0", 0));
         rows.add(khrUsdRow("111102", "Cash on Hand and in Vault – USD", 2, "0", "0", "1500.25", "0", "1500.25", "0", 0));
         rows.add(khrUsdRow("11110201", "Cash on Hand and in Vault – USD", 1, "0", "0", "1500.25", "0", "1500.25", "0", 0));
         rows.add(khrUsdRow("40020101", "Paid up Capital – KHR", 1, "0", "8000000", "0", "0", "0", "2000", 0));
@@ -109,7 +108,15 @@ class JasperAccountingReportsTest {
         assertTrue(csv.contains("3,500.25"), "BASE - USD totals add converted KHR and USD: " + csv);
         assertFalse(csv.contains("16,000,000.00"), "header subtotals are not added into the grand total: " + csv);
         assertTrue(csv.contains("Balanced"), csv);
-        assertTrue(csv.contains("Cash on Hand and in Vault – Petty Cash – KHR"), "zero-balance accounts are listed: " + csv);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { TRIAL_BALANCE_KHR_USD, BALANCE_SHEET_KHR_USD, INCOME_STATEMENT_KHR_USD })
+    void khrUsdStatementsListOnlyAccountsWithABalance(final String location) throws Exception {
+        final String sql = compile(location).getQuery().getText();
+
+        assertTrue(sql.contains("THEN 1 ELSE 0 END) > 0"),
+                location + " must leave out zero-balance detail accounts and headers with nothing under them");
     }
 
     @Test

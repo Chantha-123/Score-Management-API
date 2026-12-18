@@ -19,9 +19,10 @@
     under the License.
 
 -->
-<!-- Stretchy report "Trial Balance KHR USD" (report_type = Jasper), layout of the finance TB sheet: the whole chart of accounts
-     in its own order, header accounts with subtotals of their sub-accounts, cumulative balances as on R_endDate in KHR and USD
-     side by side, and both converted into a BASE - USD debit/credit pair.
+<!-- Stretchy report "Trial Balance KHR USD" (report_type = Jasper), layout of the finance TB sheet: the chart of accounts that
+     has a balance (zero-balance accounts and headers with nothing under them are left out) in its own order, header
+     accounts with subtotals of their sub-accounts, cumulative balances as on R_endDate in KHR and USD side by side, and both
+     converted into a BASE - USD debit/credit pair.
      Run with R_officeId (1 = head office, i.e. all offices) and R_endDate (yyyy-MM-dd).
      Conversion: KHR / acc_daily_spot_rate.spot_rate (KHR per 1 USD), latest rate dated on or before R_endDate, the selected
      office's rate before head office's on the same date. -->
@@ -84,7 +85,9 @@
     <!-- tree: every account paired with itself and each of its ancestors (any depth), so a header row sums all its sub-accounts.
          balance: cumulative net (debit - credit) per account and journal currency up to endDate. journal entry type_enum:
          1 = credit, 2 = debit. Each net goes to DR when positive and to CR when negative; header rows add up those columns.
-         base_net is NULL when an account has a KHR balance but no KHR rate exists (missing_rate_count flags it). -->
+         base_net is NULL when an account has a KHR balance but no KHR rate exists (missing_rate_count flags it).
+         HAVING: only accounts with a balance are listed - a detail account with a non-zero KHR or USD net, a header account
+         with at least one such account under it. -->
     <queryString>
         <![CDATA[
 WITH RECURSIVE tree (account_id, ancestor_id) AS (
@@ -146,6 +149,7 @@ LEFT JOIN tree t ON t.ancestor_id = gl.id
 LEFT JOIN account_side s ON s.account_id = t.account_id
 WHERE gl.disabled = false OR gl.id IN (SELECT b.account_id FROM balance b)
 GROUP BY gl.id, gl.gl_code, gl.name, gl.account_usage
+HAVING SUM(CASE WHEN s.khr_dr <> 0 OR s.khr_cr <> 0 OR s.usd_dr <> 0 OR s.usd_cr <> 0 THEN 1 ELSE 0 END) > 0
 ORDER BY gl.id
         ]]>
     </queryString>

@@ -200,8 +200,8 @@ public class JournalEntryWritePlatformServiceJpaRepositoryImpl implements Journa
     }
 
     /**
-     * For a rule side defined by template lines, every posted entry must use one of that side's line accounts (lines may be skipped,
-     * accounts may not be added or swapped).
+     * For a rule side defined by template lines, every posted entry must use one of that side's line accounts (lines
+     * may be skipped, accounts may not be added or swapped).
      */
     private void validateEntriesAgainstRuleLines(final AccountingRule accountingRule, final JournalEntryType type,
             final SingleDebitOrCreditEntryCommand[] entries) {

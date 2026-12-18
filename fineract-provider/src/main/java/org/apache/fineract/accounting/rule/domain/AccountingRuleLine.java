@@ -33,9 +33,8 @@ import org.apache.fineract.infrastructure.core.domain.AbstractPersistableCustom;
  * One fixed GL account line of a multi-line accounting rule (journal entry template), with an optional default amount.
  */
 @Entity
-@Table(name = "acc_accounting_rule_line", uniqueConstraints = {
-        @UniqueConstraint(columnNames = { "acc_rule_id", "gl_account_id",
-                "acc_type_enum" }, name = "uq_acc_accounting_rule_line_rule_account_type") })
+@Table(name = "acc_accounting_rule_line", uniqueConstraints = { @UniqueConstraint(columnNames = { "acc_rule_id", "gl_account_id",
+        "acc_type_enum" }, name = "uq_acc_accounting_rule_line_rule_account_type") })
 public class AccountingRuleLine extends AbstractPersistableCustom {
 
     @ManyToOne(optional = false)

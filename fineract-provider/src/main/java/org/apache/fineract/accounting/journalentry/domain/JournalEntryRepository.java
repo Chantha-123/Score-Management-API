@@ -18,6 +18,8 @@
  */
 package org.apache.fineract.accounting.journalentry.domain;
 
+import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -41,6 +43,13 @@ public interface JournalEntryRepository
 
     @Query("select journalEntry from JournalEntry journalEntry where journalEntry.transactionId= :transactionId and journalEntry.reversed=false and journalEntry.entityType = :entityType")
     List<JournalEntry> findJournalEntries(@Param("transactionId") String transactionId, @Param("entityType") Integer entityType);
+
+    List<JournalEntry> findByTransactionIdAndReversedFalse(String transactionId);
+
+    /** Rows of GL code, entry type and total amount, for entries dated up to and including the given date */
+    @Query("select je.glAccount.glCode, je.type, sum(je.amount) from JournalEntry je where je.office.id = :officeId and je.currencyCode = :currencyCode and je.transactionDate <= :toDate and je.glAccount.type in :accountTypes group by je.glAccount.glCode, je.type")
+    List<Object[]> sumAmountsByGlCodeAndEntryType(@Param("officeId") Long officeId, @Param("currencyCode") String currencyCode,
+            @Param("toDate") LocalDate toDate, @Param("accountTypes") Collection<Integer> accountTypes);
 
     /*
      * @Query("select journalEntry from JournalEntry journalEntry where glAccount.id= :accountId and transactionId= :transactionId and transactionDate= :transactionDate"

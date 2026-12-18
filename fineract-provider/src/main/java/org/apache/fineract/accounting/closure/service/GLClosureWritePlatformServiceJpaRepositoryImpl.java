@@ -32,6 +32,7 @@ import org.apache.fineract.accounting.closure.exception.GLClosureInvalidExceptio
 import org.apache.fineract.accounting.closure.exception.GLClosureInvalidException.GlClosureInvalidReason;
 import org.apache.fineract.accounting.closure.exception.GLClosureNotFoundException;
 import org.apache.fineract.accounting.closure.serialization.GLClosureCommandFromApiJsonDeserializer;
+import org.apache.fineract.accounting.unrealizedgainloss.service.UnrealizedGainLossRevaluationService;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResultBuilder;
@@ -53,6 +54,8 @@ public class GLClosureWritePlatformServiceJpaRepositoryImpl implements GLClosure
     private final GLClosureRepository glClosureRepository;
     private final OfficeRepositoryWrapper officeRepositoryWrapper;
     private final GLClosureCommandFromApiJsonDeserializer fromApiJsonDeserializer;
+    private final GLClosureCurrencyConversionService currencyConversionService;
+    private final UnrealizedGainLossRevaluationService unrealizedGainLossRevaluationService;
 
     @Transactional
     @Override
@@ -80,6 +83,9 @@ public class GLClosureWritePlatformServiceJpaRepositoryImpl implements GLClosure
             }
             final GLClosure glClosure = GLClosure.fromJson(office, command);
 
+            this.glClosureRepository.saveAndFlush(glClosure);
+            this.currencyConversionService.convertIncomeAndExpenses(glClosure);
+            this.unrealizedGainLossRevaluationService.revalue(glClosure, latestGLClosure == null ? null : latestGLClosure.getClosingDate());
             this.glClosureRepository.saveAndFlush(glClosure);
 
             return new CommandProcessingResultBuilder().withCommandId(command.commandId()).withOfficeId(officeId)
@@ -127,6 +133,8 @@ public class GLClosureWritePlatformServiceJpaRepositoryImpl implements GLClosure
                     latestGLClosure.getClosingDate());
         }
 
+        this.currencyConversionService.reverseConversion(glClosure);
+        this.unrealizedGainLossRevaluationService.reverse(glClosure);
         this.glClosureRepository.delete(glClosure);
 
         return new CommandProcessingResultBuilder().withOfficeId(glClosure.getOffice().getId()).withEntityId(glClosure.getId()).build();

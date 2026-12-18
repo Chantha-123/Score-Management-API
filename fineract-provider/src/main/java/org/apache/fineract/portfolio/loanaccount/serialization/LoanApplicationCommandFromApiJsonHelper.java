@@ -83,8 +83,8 @@ public final class LoanApplicationCommandFromApiJsonHelper {
             LoanApiConstants.externalIdParameterName, LoanApiConstants.fundIdParameterName, LoanApiConstants.loanOfficerIdParameterName, // optional
             LoanApiConstants.businessTypeIdParameterName, LoanApiConstants.subBusinessTypeIdParameterName, // optional
             LoanApiConstants.loanPurposeParameterName, LoanApiConstants.loanPurposeIdParameterName, // optional
-            LoanApiConstants.inArrearsToleranceParameterName,
-            LoanApiConstants.chargesParameterName, LoanApiConstants.collateralParameterName, // optional
+            LoanApiConstants.inArrearsToleranceParameterName, LoanApiConstants.chargesParameterName,
+            LoanApiConstants.collateralParameterName, // optional
             LoanApiConstants.transactionProcessingStrategyIdParameterName, // settings
             LoanApiConstants.calendarIdParameterName, // optional
             LoanApiConstants.syncDisbursementWithMeetingParameterName, // optional
@@ -242,7 +242,8 @@ public final class LoanApplicationCommandFromApiJsonHelper {
         }
 
         if (this.fromApiJsonHelper.parameterExists(LoanApiConstants.subBusinessTypeIdParameterName, element)) {
-            final Long subBusinessTypeId = this.fromApiJsonHelper.extractLongNamed(LoanApiConstants.subBusinessTypeIdParameterName, element);
+            final Long subBusinessTypeId = this.fromApiJsonHelper.extractLongNamed(LoanApiConstants.subBusinessTypeIdParameterName,
+                    element);
             baseDataValidator.reset().parameter(LoanApiConstants.subBusinessTypeIdParameterName).value(subBusinessTypeId).ignoreIfNull()
                     .integerGreaterThanZero();
         }

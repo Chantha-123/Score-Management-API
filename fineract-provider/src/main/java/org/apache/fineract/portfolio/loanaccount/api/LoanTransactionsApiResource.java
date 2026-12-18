@@ -243,7 +243,9 @@ public class LoanTransactionsApiResource {
             + " | Make Recovery Payment | \n" + "loans/1/transactions?command=refundByCash"
             + " | Make a Refund of an Active Loan by Cash | \n" + "loans/1/transactions?command=foreclosure"
             + " | Foreclosure of an Active Loan | \n" + "loans/1/transactions?command=chargeFee"
-            + " | Apply and Collect an On-Demand Fee | \n" + "loans/1/transactions?command=creditBalanceRefund" + " | Credit Balance Refund"
+            + " | Apply and Collect an On-Demand Fee | \n" + "loans/1/transactions?command=waiveFeeLock"
+            + " | Waive the Fee Due at the Current Checkpoint | \n" + "loans/1/transactions?command=undoWaiveFeeLock"
+            + " | Undo the Latest Fee Waiver | \n" + "loans/1/transactions?command=creditBalanceRefund" + " | Credit Balance Refund"
             + " |  \n")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = LoanTransactionsApiResourceSwagger.PostLoansLoanIdTransactionsRequest.class)))
     @ApiResponses({
@@ -296,6 +298,12 @@ public class LoanTransactionsApiResource {
             result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
         } else if (is(commandParam, "chargeFee")) {
             final CommandWrapper commandRequest = builder.loanChargeFeeTransaction(loanId).build();
+            result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
+        } else if (is(commandParam, "waiveFeeLock")) {
+            final CommandWrapper commandRequest = builder.waiveLoanFeeLock(loanId).build();
+            result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
+        } else if (is(commandParam, "undoWaiveFeeLock")) {
+            final CommandWrapper commandRequest = builder.undoWaiveLoanFeeLock(loanId).build();
             result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
         } else if (is(commandParam, "creditBalanceRefund")) {
             final CommandWrapper commandRequest = builder.creditBalanceRefund(loanId).build();

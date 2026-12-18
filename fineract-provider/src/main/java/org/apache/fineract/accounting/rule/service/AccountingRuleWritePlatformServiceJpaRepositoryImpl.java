@@ -313,7 +313,8 @@ public class AccountingRuleWritePlatformServiceJpaRepositoryImpl implements Acco
 
     }
 
-    private void addRuleLines(final AccountingRule accountingRule, final List<AccountingRuleLineCommand> lines, final JournalEntryType type) {
+    private void addRuleLines(final AccountingRule accountingRule, final List<AccountingRuleLineCommand> lines,
+            final JournalEntryType type) {
         if (lines == null) {
             return;
         }
@@ -324,8 +325,8 @@ public class AccountingRuleWritePlatformServiceJpaRepositoryImpl implements Acco
     }
 
     /**
-     * Replaces one side's template lines and makes lines the only mode of that side. The old lines are flushed out first so the
-     * unique (rule, account, side) constraint does not fire when an account is kept.
+     * Replaces one side's template lines and makes lines the only mode of that side. The old lines are flushed out
+     * first so the unique (rule, account, side) constraint does not fire when an account is kept.
      */
     private void replaceRuleLines(final AccountingRule accountingRule, final List<AccountingRuleLineCommand> lines,
             final JournalEntryType type) {

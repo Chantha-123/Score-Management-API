@@ -451,4 +451,10 @@ public class ConfigurationDomainServiceJpa implements ConfigurationDomainService
         final GlobalConfigurationPropertyData property = getGlobalConfigurationPropertyData(propertyName);
         return property.isEnabled();
     }
+
+    @Override
+    public int retrieveLoanFeeLockInstallmentInterval() {
+        final GlobalConfigurationPropertyData property = getGlobalConfigurationPropertyData("loan-fee-lock-installment-interval");
+        return property.isEnabled() && property.getValue() != null ? property.getValue().intValue() : 0;
+    }
 }

@@ -169,8 +169,9 @@ public class AccountingRuleCommandFromApiJsonDeserializer {
     }
 
     /**
-     * Validates a debitLines / creditLines array if present: at least one line, each with a GL account id and an optional positive
-     * default amount, and no GL account repeated on the same side. Returns the array, or null when the parameter is absent.
+     * Validates a debitLines / creditLines array if present: at least one line, each with a GL account id and an
+     * optional positive default amount, and no GL account repeated on the same side. Returns the array, or null when
+     * the parameter is absent.
      */
     private JsonArray validateRuleLines(final JsonElement element, final String parameter, final DataValidatorBuilder baseDataValidator,
             final List<ApiParameterError> dataValidationErrors) {
@@ -193,13 +194,14 @@ public class AccountingRuleCommandFromApiJsonDeserializer {
             final Long glAccountId = this.fromApiJsonHelper.extractLongNamed(AccountingRuleJsonInputParams.LINE_GL_ACCOUNT_ID, line);
             baseDataValidator.reset().parameter(parameter).parameterAtIndexArray(AccountingRuleJsonInputParams.LINE_GL_ACCOUNT_ID, i + 1)
                     .value(glAccountId).notNull().longGreaterThanZero();
-            final BigDecimal defaultAmount = this.fromApiJsonHelper.extractBigDecimalNamed(AccountingRuleJsonInputParams.LINE_DEFAULT_AMOUNT,
-                    line, locale);
+            final BigDecimal defaultAmount = this.fromApiJsonHelper
+                    .extractBigDecimalNamed(AccountingRuleJsonInputParams.LINE_DEFAULT_AMOUNT, line, locale);
             baseDataValidator.reset().parameter(parameter).parameterAtIndexArray(AccountingRuleJsonInputParams.LINE_DEFAULT_AMOUNT, i + 1)
                     .value(defaultAmount).ignoreIfNull().positiveAmount();
             if (glAccountId != null && !seenAccounts.add(glAccountId)) {
-                dataValidationErrors.add(ApiParameterError.parameterError("validation.msg.accountingrule." + parameter + ".duplicate.account",
-                        "The same GL account appears more than once in " + parameter + ".", parameter, glAccountId));
+                dataValidationErrors
+                        .add(ApiParameterError.parameterError("validation.msg.accountingrule." + parameter + ".duplicate.account",
+                                "The same GL account appears more than once in " + parameter + ".", parameter, glAccountId));
             }
         }
         return lines;
@@ -224,7 +226,8 @@ public class AccountingRuleCommandFromApiJsonDeserializer {
     }
 
     /**
-     * Reads the debitLines / creditLines array of an already validated request. Returns null when the parameter is absent.
+     * Reads the debitLines / creditLines array of an already validated request. Returns null when the parameter is
+     * absent.
      */
     public List<AccountingRuleLineCommand> extractRuleLines(final String json, final String parameter) {
         final JsonElement element = this.fromApiJsonHelper.parse(json);

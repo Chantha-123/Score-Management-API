@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.accounting.closure.service;
 
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -44,7 +45,9 @@ public class GLClosureReadPlatformServiceImpl implements GLClosureReadPlatformSe
             return " glClosure.id as id, glClosure.office_id as officeId,office.name as officeName ,glClosure.closing_date as closingDate,"
                     + " glClosure.is_deleted as isDeleted, creatingUser.id as creatingUserId,creatingUser.username as creatingUserName,"
                     + " updatingUser.id as updatingUserId,updatingUser.username as updatingUserName, glClosure.created_date as createdDate,"
-                    + " glClosure.lastmodified_date as updatedDate, glClosure.comments as comments "
+                    + " glClosure.lastmodified_date as updatedDate, glClosure.comments as comments,"
+                    + " glClosure.exchange_rate as exchangeRate, glClosure.khr_transaction_id as khrTransactionId,"
+                    + " glClosure.usd_transaction_id as usdTransactionId "
                     + " from acc_gl_closure as glClosure, m_appuser as creatingUser, m_appuser as updatingUser,m_office as office"
                     + " where glClosure.createdby_id=creatingUser.id and "
                     + " glClosure.lastmodifiedby_id=updatingUser.id and glClosure.office_id=office.id";
@@ -65,9 +68,13 @@ public class GLClosureReadPlatformServiceImpl implements GLClosureReadPlatformSe
             final Long lastUpdatedByUserId = rs.getLong("updatingUserId");
             final String lastUpdatedByUserName = rs.getString("updatingUserName");
             final String comments = rs.getString("comments");
+            final BigDecimal exchangeRate = rs.getBigDecimal("exchangeRate");
+            final String khrTransactionId = rs.getString("khrTransactionId");
+            final String usdTransactionId = rs.getString("usdTransactionId");
 
             return new GLClosureData(id, officeId, officeName, closingDate, deleted, createdDate, lastUpdatedDate, creatingByUserId,
-                    createdByUserName, lastUpdatedByUserId, lastUpdatedByUserName, comments);
+                    createdByUserName, lastUpdatedByUserId, lastUpdatedByUserName, comments, exchangeRate, khrTransactionId,
+                    usdTransactionId);
         }
     }
 

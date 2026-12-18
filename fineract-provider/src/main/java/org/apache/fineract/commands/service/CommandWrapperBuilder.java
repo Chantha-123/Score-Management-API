@@ -950,6 +950,24 @@ public class CommandWrapperBuilder {
         return this;
     }
 
+    public CommandWrapperBuilder waiveLoanFeeLock(final Long loanId) {
+        this.actionName = "WAIVEFEELOCK";
+        this.entityName = "LOAN";
+        this.entityId = null;
+        this.loanId = loanId;
+        this.href = "/loans/" + loanId + "/transactions?command=waiveFeeLock";
+        return this;
+    }
+
+    public CommandWrapperBuilder undoWaiveLoanFeeLock(final Long loanId) {
+        this.actionName = "UNDOWAIVEFEELOCK";
+        this.entityName = "LOAN";
+        this.entityId = null;
+        this.loanId = loanId;
+        this.href = "/loans/" + loanId + "/transactions?command=undoWaiveFeeLock";
+        return this;
+    }
+
     public CommandWrapperBuilder loanBatchPrincipalPaydown(final Long loanId) {
         this.actionName = "BATCHPRINCIPALPAYDOWN";
         this.entityName = "LOAN";

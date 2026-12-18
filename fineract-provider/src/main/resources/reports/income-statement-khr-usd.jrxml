@@ -107,7 +107,9 @@
 
     <!-- tree: every account with itself and its ancestors (any depth); a header row sums the sub-accounts in its own section
          (so the income tax accounts are not counted in the Tax Expense header). balance: net credit per account, journal
-         currency and period (type_enum 1 = credit, 2 = debit); income shows credit - debit, expenses debit - credit. -->
+         currency and period (type_enum 1 = credit, 2 = debit); income shows credit - debit, expenses debit - credit.
+         HAVING: only accounts with a balance are listed - a detail account with a non-zero amount in any of the four columns,
+         a header account with at least one such account under it in its section. -->
     <queryString>
         <![CDATA[
 WITH RECURSIVE tree (account_id, ancestor_id) AS (
@@ -167,6 +169,8 @@ LEFT JOIN account_section ds ON ds.id = t.account_id AND ds.section_order = s.se
 LEFT JOIN balance b ON b.account_id = ds.id
 WHERE gl.disabled = false OR gl.id IN (SELECT bb.account_id FROM balance bb)
 GROUP BY s.section_order, gl.id, gl.gl_code, gl.name, gl.account_usage
+HAVING SUM(CASE WHEN b.month_usd_credit_net <> 0 OR b.month_khr_credit_net <> 0
+                  OR b.ytd_usd_credit_net <> 0 OR b.ytd_khr_credit_net <> 0 THEN 1 ELSE 0 END) > 0
 ORDER BY s.section_order, gl.id
         ]]>
     </queryString>

@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.accounting.closure.data;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -44,6 +45,9 @@ public class GLClosureData {
     private final Long lastUpdatedByUserId;
     private final String lastUpdatedByUsername;
     private final String comments;
+    private final BigDecimal exchangeRate;
+    private final String khrTransactionId;
+    private final String usdTransactionId;
 
     private Collection<OfficeData> allowedOffices = new ArrayList<>();
 }

@@ -287,8 +287,9 @@ public class AccountingRule extends AbstractPersistableCustom {
     }
 
     /**
-     * Removes this side's template lines. Orphan removal deletes them on the next flush; flush before adding replacement lines so
-     * the unique (rule, account, side) constraint is not hit by Hibernate's insert-before-delete ordering.
+     * Removes this side's template lines. Orphan removal deletes them on the next flush; flush before adding
+     * replacement lines so the unique (rule, account, side) constraint is not hit by Hibernate's insert-before-delete
+     * ordering.
      */
     public boolean removeRuleLines(final JournalEntryType type) {
         return this.ruleLines.removeIf(line -> line.isType(type));

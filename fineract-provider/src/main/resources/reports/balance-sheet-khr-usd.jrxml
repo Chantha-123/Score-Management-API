@@ -99,7 +99,9 @@
 
     <!-- tree: every account with itself and its ancestors (any depth); a header row sums the sub-accounts in its own section.
          balance: cumulative net debit per account and journal currency (type_enum 1 = credit, 2 = debit); assets show
-         debit - credit, liabilities and equity credit - debit. -->
+         debit - credit, liabilities and equity credit - debit. HAVING: only accounts with a balance are listed - a detail
+         account with a non-zero USD or KHR balance, a header account with at least one such account under it in its section;
+         the unclosed net income line only when it is not zero. -->
     <queryString>
         <![CDATA[
 WITH RECURSIVE tree (account_id, ancestor_id) AS (
@@ -150,6 +152,7 @@ account_rows AS (
     LEFT JOIN balance b ON b.account_id = ds.id
     WHERE gl.disabled = false OR gl.id IN (SELECT bb.account_id FROM balance bb)
     GROUP BY s.section_order, gl.id, gl.gl_code, gl.name, gl.account_usage
+    HAVING SUM(CASE WHEN b.usd_debit_net <> 0 OR b.khr_debit_net <> 0 THEN 1 ELSE 0 END) > 0
 ),
 unclosed_income AS (
     SELECT 7 AS section_order, 2 AS sort_key, 0 AS account_id, NULL AS gl_code,
@@ -159,6 +162,7 @@ unclosed_income AS (
     FROM balance b
     JOIN acc_gl_account gl ON gl.id = b.account_id
     WHERE gl.classification_enum IN (4, 5)
+    HAVING COALESCE(SUM(b.usd_debit_net), 0) <> 0 OR COALESCE(SUM(b.khr_debit_net), 0) <> 0
 )
 SELECT (SELECT so.name FROM m_office so WHERE so.id = $P{officeId}) AS selected_office_name,
        r.section_order, r.gl_code, r.account_name, r.account_usage, r.usd_balance, r.khr_balance

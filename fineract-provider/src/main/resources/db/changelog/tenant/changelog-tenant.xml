@@ -72,4 +72,7 @@
     <include file="parts/0055_collateral_type_code.xml" relativeToChangelogFile="true"/>
     <include file="parts/0056_loan_business_type.xml" relativeToChangelogFile="true"/>
     <include file="parts/0057_loan_purpose_text.xml" relativeToChangelogFile="true"/>
+    <include file="parts/0058_loan_fee_lock.xml" relativeToChangelogFile="true"/>
+    <include file="parts/0059_gl_closure_currency_conversion.xml" relativeToChangelogFile="true"/>
+    <include file="parts/0060_unrealized_gain_loss.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

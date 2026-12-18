@@ -19,6 +19,7 @@
 package org.apache.fineract.accounting.closure.api;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 final class GLClosuresApiResourceSwagger {
@@ -63,6 +64,12 @@ final class GLClosuresApiResourceSwagger {
         public String lastUpdatedByUsername;
         @Schema(example = "closed")
         public String comments;
+        @Schema(example = "4100")
+        public BigDecimal exchangeRate;
+        @Schema(example = "FXK7")
+        public String khrTransactionId;
+        @Schema(example = "FXU7")
+        public String usdTransactionId;
 
     }
 

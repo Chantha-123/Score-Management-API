@@ -118,4 +118,9 @@ public interface ConfigurationDomainService {
     boolean isCOBDateAdjustmentEnabled();
 
     boolean isReversalTransactionAllowed();
+
+    /**
+     * @return number of installments after which a fee must be paid or waived, or 0 when the fee lock is disabled
+     */
+    int retrieveLoanFeeLockInstallmentInterval();
 }

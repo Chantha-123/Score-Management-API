@@ -253,8 +253,9 @@ public final class LoanEventApiJsonValidator {
             throw new InvalidJsonException();
         }
 
-        final Set<String> transactionParameters = new HashSet<>(Arrays.asList("chargeId", "transactionDate", "externalId", "note", "locale",
-                "dateFormat", "paymentTypeId", "accountNumber", "checkNumber", "routingCode", "receiptNumber", "bankNumber"));
+        final Set<String> transactionParameters = new HashSet<>(
+                Arrays.asList("chargeId", "transactionDate", "externalId", "note", "locale", "dateFormat", "paymentTypeId", "accountNumber",
+                        "checkNumber", "routingCode", "receiptNumber", "bankNumber", "rate", "amount"));
 
         final Type typeOfMap = new TypeToken<Map<String, Object>>() {}.getType();
         this.fromApiJsonHelper.checkForUnsupportedParameters(typeOfMap, json, transactionParameters);
@@ -272,7 +273,35 @@ public final class LoanEventApiJsonValidator {
         final String note = this.fromApiJsonHelper.extractStringNamed("note", element);
         baseDataValidator.reset().parameter("note").value(note).notExceedingLengthOf(1000);
 
+        // optional adjustment of the charge's default: either a rate (percentage charges) or an exact amount
+        final BigDecimal rate = this.fromApiJsonHelper.extractBigDecimalWithLocaleNamed("rate", element);
+        baseDataValidator.reset().parameter("rate").value(rate).ignoreIfNull().positiveAmount().notGreaterThanMax(BigDecimal.valueOf(100));
+        final BigDecimal amount = this.fromApiJsonHelper.extractBigDecimalWithLocaleNamed("amount", element);
+        baseDataValidator.reset().parameter("amount").value(amount).ignoreIfNull().positiveAmount();
+        if (rate != null && amount != null) {
+            baseDataValidator.reset().parameter("amount").failWithCode("cannot.be.combined.with.rate");
+        }
+        if (rate != null || amount != null) {
+            baseDataValidator.reset().parameter("note").value(note).notBlank();
+        }
+
         validatePaymentDetails(baseDataValidator, element);
+        throwExceptionIfValidationWarningsExist(dataValidationErrors);
+    }
+
+    public void validateWaiveFeeLock(final String json) {
+
+        if (StringUtils.isBlank(json)) {
+            throw new InvalidJsonException();
+        }
+
+        final Type typeOfMap = new TypeToken<Map<String, Object>>() {}.getType();
+        this.fromApiJsonHelper.checkForUnsupportedParameters(typeOfMap, json, new HashSet<>(Arrays.asList("note", "locale", "dateFormat")));
+
+        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+        final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors).resource("loan.transaction");
+        final String note = this.fromApiJsonHelper.extractStringNamed("note", this.fromApiJsonHelper.parse(json));
+        baseDataValidator.reset().parameter("note").value(note).notBlank().notExceedingLengthOf(1000);
         throwExceptionIfValidationWarningsExist(dataValidationErrors);
     }
 

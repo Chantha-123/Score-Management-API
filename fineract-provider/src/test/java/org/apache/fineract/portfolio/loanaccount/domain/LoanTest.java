@@ -20,15 +20,26 @@ package org.apache.fineract.portfolio.loanaccount.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
+import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
+import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
+import org.apache.fineract.organisation.monetary.domain.Money;
+import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.portfolio.charge.domain.Charge;
 import org.apache.fineract.portfolio.charge.domain.ChargeCalculationType;
 import org.apache.fineract.portfolio.charge.domain.ChargePaymentMode;
 import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
+import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -73,6 +84,40 @@ public class LoanTest {
         final Collection<LoanCharge> chargeIds = loan.getCharges();
 
         assertEquals(0, chargeIds.size());
+    }
+
+    /**
+     * Fees collected through a charge payment are part of the installments, so they must not reduce the overpaid
+     * amount.
+     */
+    @Test
+    public void testOverpaymentCountsChargePayments() {
+        ReflectionTestUtils.setField(MoneyHelper.class, "roundingMode", RoundingMode.HALF_EVEN);
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, LocalDate.of(2026, 1, 1))));
+        try {
+            final MonetaryCurrency currency = new MonetaryCurrency("USD", 2, null);
+            final LocalDate date = LocalDate.of(2026, 1, 1);
+            final LoanProductRelatedDetail detail = mock(LoanProductRelatedDetail.class);
+            when(detail.getCurrency()).thenReturn(currency);
+            final LoanRepaymentScheduleInstallment installment = new LoanRepaymentScheduleInstallment(null, 1, date.minusMonths(1), date,
+                    new BigDecimal(100), BigDecimal.ZERO, new BigDecimal(12), BigDecimal.ZERO, false, null);
+            installment.payFeeChargesComponent(date, Money.of(currency, new BigDecimal(12)));
+            installment.payPrincipalComponent(date, Money.of(currency, new BigDecimal(100)));
+
+            final Loan loan = new Loan();
+            ReflectionTestUtils.setField(loan, "loanRepaymentScheduleDetail", detail);
+            ReflectionTestUtils.setField(loan, "repaymentScheduleInstallments", List.of(installment));
+            ReflectionTestUtils.setField(loan, "loanTransactions",
+                    List.of(LoanTransaction.repayment(null, Money.of(currency, new BigDecimal(145)), null, date, null),
+                            LoanTransaction.loanPayment(null, null, Money.of(currency, new BigDecimal(12)), null, date, null,
+                                    LoanTransactionType.CHARGE_PAYMENT)));
+
+            final Money overpaid = ReflectionTestUtils.invokeMethod(loan, "calculateTotalOverpayment");
+
+            assertEquals(0, new BigDecimal(45).compareTo(overpaid.getAmount()));
+        } finally {
+            ReflectionTestUtils.setField(MoneyHelper.class, "roundingMode", null);
+        }
     }
 
     /**

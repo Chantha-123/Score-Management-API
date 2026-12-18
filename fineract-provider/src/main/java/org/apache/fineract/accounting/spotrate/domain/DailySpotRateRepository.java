@@ -19,6 +19,7 @@
 package org.apache.fineract.accounting.spotrate.domain;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -26,4 +27,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 public interface DailySpotRateRepository extends JpaRepository<DailySpotRate, Long>, JpaSpecificationExecutor<DailySpotRate> {
 
     Optional<DailySpotRate> findByOfficeIdAndCurrencyCodeAndRateDate(Long officeId, String currencyCode, LocalDate rateDate);
+
+    List<DailySpotRate> findByOfficeIdAndCurrencyCodeAndRateDateLessThanEqualOrderByRateDateAsc(Long officeId, String currencyCode,
+            LocalDate toDate);
 }

@@ -126,6 +126,7 @@ import org.apache.fineract.portfolio.calendar.domain.CalendarRepository;
 import org.apache.fineract.portfolio.calendar.domain.CalendarType;
 import org.apache.fineract.portfolio.calendar.exception.CalendarParameterUpdateNotSupportedException;
 import org.apache.fineract.portfolio.charge.domain.Charge;
+import org.apache.fineract.portfolio.charge.domain.ChargeCalculationType;
 import org.apache.fineract.portfolio.charge.domain.ChargePaymentMode;
 import org.apache.fineract.portfolio.charge.domain.ChargeRepositoryWrapper;
 import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
@@ -201,6 +202,7 @@ import org.apache.fineract.portfolio.loanaccount.exception.LoanPayoffException;
 import org.apache.fineract.portfolio.loanaccount.exception.LoanTransactionNotFoundException;
 import org.apache.fineract.portfolio.loanaccount.exception.MultiDisbursementDataNotAllowedException;
 import org.apache.fineract.portfolio.loanaccount.exception.MultiDisbursementDataRequiredException;
+import org.apache.fineract.portfolio.loanaccount.feelock.service.LoanFeeLockDomainService;
 import org.apache.fineract.portfolio.loanaccount.guarantor.service.GuarantorDomainService;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.data.OverdueLoanScheduleData;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.DefaultScheduledDateGenerator;
@@ -281,6 +283,7 @@ public class LoanWritePlatformServiceJpaRepositoryImpl implements LoanWritePlatf
     private final PostDatedChecksRepository postDatedChecksRepository;
     private final LoanBatchPrincipalPaydownAuditRepository loanBatchPrincipalPaydownAuditRepository;
     private final LoanRepaymentScheduleHistoryRepository loanRepaymentScheduleHistoryRepository;
+    private final LoanFeeLockDomainService loanFeeLockDomainService;
 
     private LoanLifecycleStateMachine defaultLoanLifecycleStateMachine() {
         final List<LoanStatus> allowedLoanStatuses = Arrays.asList(LoanStatus.values());
@@ -828,6 +831,7 @@ public class LoanWritePlatformServiceJpaRepositoryImpl implements LoanWritePlatf
             }
             saveAndFlushLoanWithDataIntegrityViolationChecks(loan);
             this.accountTransfersWritePlatformService.reverseAllTransactions(loanId, PortfolioAccountType.LOAN);
+            this.loanFeeLockDomainService.removeAll(loan);
             String noteText = null;
             if (command.hasParameter("note")) {
                 noteText = command.stringValueOfParameterNamed("note");
@@ -1024,6 +1028,7 @@ public class LoanWritePlatformServiceJpaRepositoryImpl implements LoanWritePlatf
         final BigDecimal transactionAmount = command.bigDecimalValueOfParameterNamed("transactionAmount");
         final String txnExternalId = command.stringValueOfParameterNamedAllowingNull("externalId");
 
+        final Integer openFeeCheckpoint = this.loanFeeLockDomainService.evaluate(loan).getOpenCheckpoint();
         if (transactionToAdjust.isBatchPrincipalPaydown()) {
             undoBatchPrincipalPaydown(loan, transactionToAdjust, transactionAmount);
         }
@@ -1119,6 +1124,8 @@ public class LoanWritePlatformServiceJpaRepositoryImpl implements LoanWritePlatf
                     PortfolioAccountType.LOAN);
             loan.updateLoanSummarAndStatus();
         }
+
+        this.loanFeeLockDomainService.validateAdjustment(loan, openFeeCheckpoint);
 
         postJournalEntries(loan, existingTransactionIds, existingReversedTransactionIds);
 
@@ -3361,7 +3368,8 @@ public class LoanWritePlatformServiceJpaRepositoryImpl implements LoanWritePlatf
     /**
      * Applies an on-demand charge to an active loan and collects it in the same step, posting a single CHARGE_PAYMENT
      * transaction (Dr Fund Source / Cr Income from Fees). Percentage charges use the principal outstanding at the time
-     * of the transaction as their base, so the borrower's loan balance is left unchanged.
+     * of the transaction as their base, so the borrower's loan balance is left unchanged. The caller may replace the
+     * charge's default with its own rate or exact amount. A fee taken while the loan is locked clears that checkpoint.
      */
     @Transactional
     @Override
@@ -3372,9 +3380,17 @@ public class LoanWritePlatformServiceJpaRepositoryImpl implements LoanWritePlatf
         final Long chargeDefinitionId = command.longValueOfParameterNamed("chargeId");
         final LocalDate transactionDate = command.localDateValueOfParameterNamed("transactionDate");
         final String txnExternalId = command.stringValueOfParameterNamedAllowingNull("externalId");
+        final BigDecimal adjustedRate = command.bigDecimalValueOfParameterNamed("rate");
+        final BigDecimal adjustedAmount = command.bigDecimalValueOfParameterNamed("amount");
 
         final Map<String, Object> changes = new LinkedHashMap<>();
         changes.put("chargeId", chargeDefinitionId);
+        if (adjustedRate != null) {
+            changes.put("rate", adjustedRate);
+        }
+        if (adjustedAmount != null) {
+            changes.put("amount", adjustedAmount);
+        }
         changes.put("transactionDate", command.stringValueOfParameterNamed("transactionDate"));
         changes.put("locale", command.locale());
         changes.put("dateFormat", command.dateFormat());
@@ -3414,12 +3430,37 @@ public class LoanWritePlatformServiceJpaRepositoryImpl implements LoanWritePlatf
         final List<Long> existingTransactionIds = new ArrayList<>(loan.findExistingTransactionIds());
         final List<Long> existingReversedTransactionIds = new ArrayList<>(loan.findExistingReversedTransactionIds());
 
+        BigDecimal chargeValue = null;
+        ChargeCalculationType chargeCalculation = null;
+        if (adjustedRate != null) {
+            if (!ChargeCalculationType.fromInt(chargeDefinition.getChargeCalculation()).isPercentageBased()) {
+                throw new GeneralPlatformDomainRuleException("error.msg.loan.charge.fee.rate.not.applicable",
+                        "A rate can only be entered for a percentage charge.", chargeDefinitionId);
+            }
+            chargeValue = adjustedRate;
+        } else if (adjustedAmount != null) {
+            chargeValue = Money.of(loan.getCurrency(), adjustedAmount).getAmount();
+            chargeCalculation = ChargeCalculationType.FLAT;
+        }
+        final Integer lockedCheckpoint = this.loanFeeLockDomainService.findLockedCheckpoint(loan);
+
+        // a charge cannot fall due after the schedule ends, so a fee taken on an overdue loan past its maturity is
+        // dated
+        // on the last installment; the payment itself keeps the actual transaction date
+        final LocalDate lastDueDate = loan.getRepaymentScheduleInstallments().stream().map(LoanRepaymentScheduleInstallment::getDueDate)
+                .max(Comparator.naturalOrder()).orElse(transactionDate);
+        final LocalDate chargeDueDate = transactionDate.isAfter(lastDueDate) ? lastDueDate : transactionDate;
+
         // stored as a specified-due-date charge so schedule regeneration and accruals treat it like any other dated
         // fee; the principal outstanding is frozen as the percentage base
-        final LoanCharge loanCharge = LoanCharge.createNewWithoutLoan(chargeDefinition, principalOutstanding, null,
-                ChargeTimeType.SPECIFIED_DUE_DATE, null, transactionDate, ChargePaymentMode.REGULAR, null);
+        final LoanCharge loanCharge = LoanCharge.createNewWithoutLoan(chargeDefinition, principalOutstanding, chargeValue,
+                ChargeTimeType.SPECIFIED_DUE_DATE, chargeCalculation, chargeDueDate, ChargePaymentMode.REGULAR, null);
         businessEventNotifierService.notifyPreBusinessEvent(new LoanAddChargeBusinessEvent(loanCharge));
         loan.addLoanCharge(loanCharge);
+        if (loanCharge.getAmount(loan.getCurrency()).isZero()) {
+            throw new GeneralPlatformDomainRuleException("error.msg.loan.charge.fee.amount.rounds.to.zero",
+                    "The fee is zero after rounding to the loan currency. Enter a larger fee or waive it.", chargeDefinitionId);
+        }
         this.loanChargeRepository.saveAndFlush(loanCharge);
 
         // upfront accrual needs the receivable booked before it is cleared by the payment; cash-based products skip
@@ -3447,6 +3488,9 @@ public class LoanWritePlatformServiceJpaRepositoryImpl implements LoanWritePlatf
                 holidayDetailDTO, chargePayment, null);
         this.loanTransactionRepository.saveAndFlush(chargePayment);
         saveLoanWithDataIntegrityViolationChecks(loan);
+        if (lockedCheckpoint != null) {
+            this.loanFeeLockDomainService.markPaid(loan, lockedCheckpoint, loanCharge, noteText);
+        }
 
         if (StringUtils.isNotBlank(noteText)) {
             final Note note = Note.loanTransactionNote(loan, chargePayment, noteText);
@@ -3505,6 +3549,7 @@ public class LoanWritePlatformServiceJpaRepositoryImpl implements LoanWritePlatf
         final List<Long> existingReversedTransactionIds = new ArrayList<>(loan.findExistingReversedTransactionIds());
 
         loan.reverseChargeFeeTransaction(chargePayment, loanCharge);
+        this.loanFeeLockDomainService.reopenForReversedFee(loanCharge);
 
         final ChangedTransactionDetail changedTransactionDetail = loan.reprocessTransactions();
         if (changedTransactionDetail != null) {

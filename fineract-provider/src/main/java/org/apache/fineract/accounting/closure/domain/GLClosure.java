@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.accounting.closure.domain;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -56,6 +57,16 @@ public class GLClosure extends AbstractAuditableCustom {
     @Column(name = "comments", nullable = true, length = 500)
     private String comments;
 
+    /** KHR per 1 USD used to convert the income and expenses, null for closures made before the conversion existed */
+    @Column(name = "exchange_rate", precision = 19, scale = 6)
+    private BigDecimal exchangeRate;
+
+    @Column(name = "khr_transaction_id", length = 50)
+    private String khrTransactionId;
+
+    @Column(name = "usd_transaction_id", length = 50)
+    private String usdTransactionId;
+
     public GLClosure(final Office office, final LocalDate closingDate, final String comments) {
         this.office = office;
         this.deleted = false;
@@ -70,6 +81,12 @@ public class GLClosure extends AbstractAuditableCustom {
         final LocalDate closingDate = command.localDateValueOfParameterNamed(GLClosureJsonInputParams.CLOSING_DATE.getValue());
         final String comments = command.stringValueOfParameterNamed(GLClosureJsonInputParams.COMMENTS.getValue());
         return new GLClosure(office, closingDate, comments);
+    }
+
+    public void recordConversion(final BigDecimal exchangeRate, final String khrTransactionId, final String usdTransactionId) {
+        this.exchangeRate = exchangeRate;
+        this.khrTransactionId = khrTransactionId;
+        this.usdTransactionId = usdTransactionId;
     }
 
     public Map<String, Object> update(final JsonCommand command) {

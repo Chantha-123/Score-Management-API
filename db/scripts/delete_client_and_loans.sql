@@ -8,7 +8,11 @@
 --            m_client_identifier, m_family_members,
 --            m_client_non_person, m_client_transfer_details,
 --            m_client_attendance, m_client_collateral_management,
---            m_group_client, m_note (client)
+--            m_group_client, m_note (client),
+--            m_group_roles, m_survey_scorecards,
+--            m_selfservice_user_client_mapping,
+--            client_device_registration, request_audit_table,
+--            sms_messages_outbound, scheduled_email_messages_outbound
 --
 --   Loan:    m_loan, m_loan_transaction, m_loan_repayment_schedule,
 --            m_loan_repayment_schedule_history,
@@ -27,8 +31,15 @@
 --            m_guarantor, m_guarantor_funding_details,
 --            m_guarantor_transaction,
 --            m_portfolio_account_associations,
+--            m_loan_co_borrower (as owner's loan or as co-borrower),
+--            m_loan_fee_checkpoint, m_loan_arrears_aging, m_loan_rate,
+--            m_loan_batch_principal_paydown,
+--            m_account_transfer_details / _transaction /
+--            _standing_instructions / _standing_instructions_history,
 --            acc_gl_journal_entry (loan transaction entries),
 --            m_note (loan + loan transaction)
+--
+--   Not covered: savings and share accounts (none in use).
 --
 -- Usage:
 --   Set @client_id to the target client's primary key before running.
@@ -98,8 +109,63 @@ INNER  JOIN m_loan_transaction lt ON lt.id = trsm.loan_transaction_id
 WHERE  lt.loan_id IN (SELECT id FROM m_loan WHERE client_id = @client_id);
 
 -- ============================================================
+-- PHASE 5b: Batch principal paydown + account transfers
+--   m_loan_batch_principal_paydown -> m_loan_transaction + m_loan
+--   m_account_transfer_transaction -> m_loan_transaction + transfer details
+--   standing instruction history -> standing instructions -> transfer details
+--   m_loan_topup -> transfer details (moved here from phase 22)
+--   transfer details -> m_client (from/to) + m_loan (from/to)
+-- ============================================================
+
+DELETE FROM m_loan_batch_principal_paydown
+WHERE  loan_id IN (SELECT id FROM m_loan WHERE client_id = @client_id);
+
+DELETE att
+FROM   m_account_transfer_transaction att
+LEFT   JOIN m_account_transfer_details atd ON atd.id = att.account_transfer_details_id
+WHERE  att.from_loan_transaction_id IN (SELECT lt.id FROM m_loan_transaction lt INNER JOIN m_loan l ON l.id = lt.loan_id WHERE l.client_id = @client_id)
+   OR  att.to_loan_transaction_id   IN (SELECT lt.id FROM m_loan_transaction lt INNER JOIN m_loan l ON l.id = lt.loan_id WHERE l.client_id = @client_id)
+   OR  atd.from_client_id = @client_id
+   OR  atd.to_client_id   = @client_id
+   OR  atd.from_loan_account_id IN (SELECT id FROM m_loan WHERE client_id = @client_id)
+   OR  atd.to_loan_account_id   IN (SELECT id FROM m_loan WHERE client_id = @client_id);
+
+DELETE sih
+FROM   m_account_transfer_standing_instructions_history sih
+INNER  JOIN m_account_transfer_standing_instructions si ON si.id  = sih.standing_instruction_id
+INNER  JOIN m_account_transfer_details atd               ON atd.id = si.account_transfer_details_id
+WHERE  atd.from_client_id = @client_id
+   OR  atd.to_client_id   = @client_id
+   OR  atd.from_loan_account_id IN (SELECT id FROM m_loan WHERE client_id = @client_id)
+   OR  atd.to_loan_account_id   IN (SELECT id FROM m_loan WHERE client_id = @client_id);
+
+DELETE si
+FROM   m_account_transfer_standing_instructions si
+INNER  JOIN m_account_transfer_details atd ON atd.id = si.account_transfer_details_id
+WHERE  atd.from_client_id = @client_id
+   OR  atd.to_client_id   = @client_id
+   OR  atd.from_loan_account_id IN (SELECT id FROM m_loan WHERE client_id = @client_id)
+   OR  atd.to_loan_account_id   IN (SELECT id FROM m_loan WHERE client_id = @client_id);
+
+-- Loan top-up linkage (references both m_loan and transfer details)
+DELETE tu
+FROM   m_loan_topup tu
+LEFT   JOIN m_account_transfer_details atd ON atd.id = tu.account_transfer_details_id
+WHERE  tu.loan_id IN (SELECT id FROM m_loan WHERE client_id = @client_id)
+   OR  atd.from_client_id = @client_id
+   OR  atd.to_client_id   = @client_id
+   OR  atd.from_loan_account_id IN (SELECT id FROM m_loan WHERE client_id = @client_id)
+   OR  atd.to_loan_account_id   IN (SELECT id FROM m_loan WHERE client_id = @client_id);
+
+DELETE FROM m_account_transfer_details
+WHERE  from_client_id = @client_id
+   OR  to_client_id   = @client_id
+   OR  from_loan_account_id IN (SELECT id FROM m_loan WHERE client_id = @client_id)
+   OR  to_loan_account_id   IN (SELECT id FROM m_loan WHERE client_id = @client_id);
+
+-- ============================================================
 -- PHASE 6: Loan transactions
---   (all child FKs cleared in phases 1-5)
+--   (all child FKs cleared in phases 1-5b)
 -- ============================================================
 
 DELETE FROM m_loan_transaction
@@ -197,6 +263,14 @@ INNER  JOIN m_loan_charge lc ON lc.id = ltdc.loan_charge_id
 WHERE  lc.loan_id IN (SELECT id FROM m_loan WHERE client_id = @client_id);
 
 -- ============================================================
+-- PHASE 15b: Loan fee lock checkpoints
+--   FK: → m_loan AND → m_loan_charge
+-- ============================================================
+
+DELETE FROM m_loan_fee_checkpoint
+WHERE  loan_id IN (SELECT id FROM m_loan WHERE client_id = @client_id);
+
+-- ============================================================
 -- PHASE 16: Loan charges
 -- ============================================================
 
@@ -262,10 +336,6 @@ WHERE  loan_id IN (SELECT id FROM m_loan WHERE client_id = @client_id);
 DELETE FROM m_loan_officer_assignment_history
 WHERE  loan_id IN (SELECT id FROM m_loan WHERE client_id = @client_id);
 
--- Loan top-up linkage
-DELETE FROM m_loan_topup
-WHERE  loan_id IN (SELECT id FROM m_loan WHERE client_id = @client_id);
-
 -- Loan interest recalculation configuration
 DELETE FROM m_loan_recalculation_details
 WHERE  loan_id IN (SELECT id FROM m_loan WHERE client_id = @client_id);
@@ -289,8 +359,24 @@ DELETE FROM m_note
 WHERE  loan_id IN (SELECT id FROM m_loan WHERE client_id = @client_id);
 
 -- ============================================================
+-- PHASE 24b: Co-borrowers, arrears aging, loan rates
+--   m_loan_co_borrower: rows on this client's loans AND rows where
+--   this client is a co-borrower on another client's loan.
+-- ============================================================
+
+DELETE FROM m_loan_co_borrower
+WHERE  loan_id IN (SELECT id FROM m_loan WHERE client_id = @client_id)
+   OR  client_id = @client_id;
+
+DELETE FROM m_loan_arrears_aging
+WHERE  loan_id IN (SELECT id FROM m_loan WHERE client_id = @client_id);
+
+DELETE FROM m_loan_rate
+WHERE  loan_id IN (SELECT id FROM m_loan WHERE client_id = @client_id);
+
+-- ============================================================
 -- PHASE 25: Loan accounts
---   All child FKs have been cleared in phases 1-24.
+--   All child FKs have been cleared in phases 1-24b.
 -- ============================================================
 
 DELETE FROM m_loan
@@ -360,8 +446,22 @@ DELETE FROM m_group_client
 WHERE  client_id = @client_id;
 
 -- ============================================================
+-- PHASE 30b: Other client references
+--   (savings / share accounts are NOT handled: if the client has any,
+--    phase 31 stops with a foreign key error)
+-- ============================================================
+
+DELETE FROM m_group_roles                     WHERE client_id = @client_id;
+DELETE FROM m_survey_scorecards               WHERE client_id = @client_id;
+DELETE FROM m_selfservice_user_client_mapping WHERE client_id = @client_id;
+DELETE FROM client_device_registration        WHERE client_id = @client_id;
+DELETE FROM request_audit_table               WHERE client_id = @client_id;
+DELETE FROM sms_messages_outbound             WHERE client_id = @client_id;
+DELETE FROM scheduled_email_messages_outbound WHERE client_id = @client_id;
+
+-- ============================================================
 -- PHASE 31: Client record
---   All child FKs cleared in phases 26-30.
+--   All child FKs cleared in phases 26-30b.
 -- ============================================================
 
 DELETE FROM m_client

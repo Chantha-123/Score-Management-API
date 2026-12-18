@@ -198,7 +198,9 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom {
     @JoinColumn(name = "loanpurpose_cv_id", nullable = true)
     private CodeValue loanPurpose;
 
-    /** Free text purpose, the value shown to users. Holds the code value name when the purpose was picked from the list. */
+    /**
+     * Free text purpose, the value shown to users. Holds the code value name when the purpose was picked from the list.
+     */
     @Column(name = "loan_purpose", length = LoanApiConstants.LOAN_PURPOSE_MAX_LENGTH)
     private String loanPurposeText;
 
@@ -3810,6 +3812,10 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom {
         }
 
         for (final LoanTransaction loanTransaction : this.loanTransactions) {
+            // charge payments are included in the fees and penalties paid on the installments above
+            if (loanTransaction.isChargePayment()) {
+                totalPaidInRepayments = totalPaidInRepayments.plus(loanTransaction.getAmount(currency));
+            }
             if ((loanTransaction.isRefund() || loanTransaction.isRefundForActiveLoan() || loanTransaction.isCreditBalanceRefund())
                     && !loanTransaction.isReversed()) {
                 totalPaidInRepayments = totalPaidInRepayments.minus(loanTransaction.getAmount(currency));

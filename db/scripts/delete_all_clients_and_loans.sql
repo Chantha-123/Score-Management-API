@@ -66,6 +66,7 @@ DELETE FROM m_loan_repayment_schedule_history;
 DELETE FROM m_loan_reschedule_request;
 DELETE FROM m_loan_term_variations;
 DELETE FROM m_loan_transaction;
+DELETE FROM m_loan_fee_checkpoint;
 DELETE FROM m_loan_charge;
 DELETE FROM m_loan_disbursement_detail;
 DELETE FROM m_loan_repayment_schedule;

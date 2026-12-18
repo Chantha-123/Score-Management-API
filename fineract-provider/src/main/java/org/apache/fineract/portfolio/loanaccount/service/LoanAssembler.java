@@ -31,10 +31,10 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.codes.domain.CodeValue;
 import org.apache.fineract.infrastructure.codes.domain.CodeValueRepositoryWrapper;
 import org.apache.fineract.infrastructure.codes.exception.CodeValueNotFoundException;
-import org.apache.fineract.infrastructure.core.exception.GeneralPlatformDomainRuleException;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
+import org.apache.fineract.infrastructure.core.exception.GeneralPlatformDomainRuleException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.organisation.holiday.domain.Holiday;
 import org.apache.fineract.organisation.holiday.domain.HolidayRepository;
@@ -396,9 +396,9 @@ public class LoanAssembler {
             try {
                 subBusinessType = this.codeValueRepository.findOneByCodeNameAndIdWithNotFoundDetection(codeName, subBusinessTypeId);
             } catch (final CodeValueNotFoundException e) {
-                throw new GeneralPlatformDomainRuleException("error.msg.loan.sub.business.type.not.in.business.type",
-                        "Sub-Business Type does not belong to Business Type `" + businessType.label() + "` (expected a value of code `"
-                                + codeName + "`)",
+                throw new GeneralPlatformDomainRuleException(
+                        "error.msg.loan.sub.business.type.not.in.business.type", "Sub-Business Type does not belong to Business Type `"
+                                + businessType.label() + "` (expected a value of code `" + codeName + "`)",
                         subBusinessTypeId, businessTypeId, e);
             }
         }
