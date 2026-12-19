@@ -35,3 +35,6 @@ docker/deploy/data/
 
 # Build/deploy archives
 docker/*.zip
+
+# Local database dump (may hold real client data) - never commit
+docker/initdb/03-fineract_default.sql
